@@ -24,6 +24,10 @@ set(PCRECOMP "${CMAKE_SOURCE_DIR}/pcrecomp" CACHE PATH "pcrecomp checkout")
 set(RUNTIME_SOURCES
     src/main.c
     src/watcom_sections.c   # Watcom section-data fix, run after pcrecomp's PE map
+    src/eh_host.c           # landing-pad runtime (recomp_eh_push/pop/owner/resume)
+    src/watcom_setjmp.c     # Watcom __longjmp host shim (thotd_watcom_longjmp)
+    src/trace.c             # THOTD_TRACE_SJ setjmp/longjmp trace
+    src/gamebios_shim.c     # gamebios.dll's four imports as host shims (no DLL needed)
 )
 
 add_executable(thotd_recomp ${RUNTIME_SOURCES})
