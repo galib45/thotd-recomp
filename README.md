@@ -6,8 +6,7 @@ native `thotd_recomp` binary. Nothing is interpreted at run time: the Windows
 API calls go to a Linux host layer (SDL2 for the display, sound and input).
 
 **Status: work in progress.** The game starts, runs its menus and stages with
-sound and graphics, and the mouse works. Known gaps are tracked in
-`IMPLEMENTATION_PLAN.md` and `PROJECT_REPORT.md`.
+sound and graphics, and the mouse works. Feel free to report any bugs/errors.
 
 This repository contains no game files. You need your own legally obtained copy.
 
@@ -24,19 +23,21 @@ This repository contains no game files. You need your own legally obtained copy.
 1. Clone this repository and the pinned `pcrecomp` runtime next to it:
 
    ```sh
-   git clone <this repository> thotd-recomp
+   git clone https://github.com/galib45/thotd-recomp
    cd thotd-recomp
-   git clone https://github.com/sp00nznet/pcrecomp pcrecomp
-   git -C pcrecomp checkout a23ba8b9f765946714590b475222050608df9bfa
+   git clone https://github.com/sp00nznet/pcrecomp
    ```
-
-   `pcrecomp/` is a separate checkout and is not tracked by this repository.
 
 2. Put your game files in `game/`:
 
    - `game/thotd_nocd.exe`: a copy of `thotd.exe` with the CD check patched so
      it accepts a hard-drive install. This repository does not include the
      patched executable or the patch.
+    ```sh
+    cp thotd.exe thotd_nocd.exe
+    printf '\x03' | dd of=thotd_nocd.exe bs=1 seek=$((0x1D9E)) conv=notrunc status=none
+    printf '\x03' | dd of=thotd_nocd.exe bs=1 seek=$((0x16A9B4)) conv=notrunc status=none
+    ```
    - The data folders and files: `art/`, `sound/`, `sprite/`, `evt/`, `cam/`,
      and the `*.pal`, `*.tbl` and `*.cfg` files.
 
