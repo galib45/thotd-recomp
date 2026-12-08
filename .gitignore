@@ -1,0 +1,18 @@
+# Build and intermediates
+build/
+work/
+.venv/
+__pycache__/
+*.pyc
+
+# Generated recompiled code (regenerate: uv run python run_lift.py)
+src/recomp/gen/
+
+# Copyrighted game data and patched binaries - never commit
+game/
+
+# Core dumps
+*.core
+
+# pcrecomp is a vendored git checkout pinned to its own commit; never flatten it
+/pcrecomp/
