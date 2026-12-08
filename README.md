@@ -33,11 +33,6 @@ This repository contains no game files. You need your own legally obtained copy.
    - `game/thotd_nocd.exe`: a copy of `thotd.exe` with the CD check patched so
      it accepts a hard-drive install. This repository does not include the
      patched executable or the patch.
-    ```sh
-    cp thotd.exe thotd_nocd.exe
-    printf '\x03' | dd of=thotd_nocd.exe bs=1 seek=$((0x1D9E)) conv=notrunc status=none
-    printf '\x03' | dd of=thotd_nocd.exe bs=1 seek=$((0x16A9B4)) conv=notrunc status=none
-    ```
    - The data folders and files: `art/`, `sound/`, `sprite/`, `evt/`, `cam/`,
      and the `*.pal`, `*.tbl` and `*.cfg` files.
 
@@ -51,6 +46,13 @@ This repository contains no game files. You need your own legally obtained copy.
 
    This writes `src/recomp/gen/`, which is ignored by git and regenerated on
    demand.
+
+## How to patch
+```sh
+    cp thotd.exe thotd_nocd.exe
+    printf '\x03' | dd of=thotd_nocd.exe bs=1 seek=$((0x1D9E)) conv=notrunc status=none
+    printf '\x03' | dd of=thotd_nocd.exe bs=1 seek=$((0x16A9B4)) conv=notrunc status=none
+```
 
 ## Build
 
