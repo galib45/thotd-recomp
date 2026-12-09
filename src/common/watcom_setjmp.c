@@ -16,7 +16,7 @@
  *     RECOMP_EH_FRAME landing pad at the instruction after the call
  *     (eh_resume), and sub_00579783's body is replaced by a call into
  *     thotd_watcom_longjmp below.
- *   - src/eh_host.c provides the frame list (recomp_eh_push/pop/owner/
+ *   - the host provides the frame list (recomp_eh_push/pop/owner/
  *     resume) the pads need.
  *
  * sub_00579744 (setjmp) stays lifted as generated; it works. It stores to

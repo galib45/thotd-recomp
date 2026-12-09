@@ -1,46 +1,42 @@
 /*
- * thotd_recomp - House of the Dead (1998), static recompilation, host entry.
+ * thotd_recomp on Linux - House of the Dead (1998), static recompilation.
+ *
+ * The lifted code runs on pcrecomp's win32hle (Win32 on libc, POSIX and SDL2).
+ * The platform-neutral parts (finding the exe, the game's paths, the PE entry
+ * point, the gamebios logic) are in src/common; this file is the Linux boot.
  *
  * Boot sequence:
  *   1. recomp_host_init: register every win32hle shim module.
- *   2. Map the rebased gamebios.dll at its base (0x02000000) and bind its
- *      IAT to shims. The DLL's code is lifted and sits in the dispatch
- *      table, so it runs as recompiled C - nothing here is interpreted.
- *   3. Map thotd_nocd.exe at 0x00400000 (the CD check patched to accept a
+ *   2. Map thotd_nocd.exe at 0x00400000 (the CD check patched to accept a
  *      hard-drive install) and bind its IAT: its four gamebios.dll imports
- *      resolve to the lifted gamebios VAs by bare name (gamebios_exports.h),
- *      everything else to win32hle shims, and anything nobody implements gets
- *      a self-naming stub so the run reaches the first real gap instead of
- *      dying at boot (permissive).
- *   4. chdir to the exe's directory and map C: to it: the game opens its
- *      data files (art/, sound/*.rbh, cam/, evt/, *.pal, *.tbl, thotd.cfg)
- *      relative to the cwd, and GetDriveTypeA answers FIXED for C: so the
- *      patched CD check accepts the install.
- *   5. Enter at the PE entry with a Windows-style entry stack
- *      ([esp]=retaddr sentinel, argc, argv[0], then zeros for the argv
- *      terminator and empty environment) via hle_call_guest.
+ *      resolve to the shims in gamebios.c, everything else to win32hle shims,
+ *      and anything nobody implements gets a self-naming stub.
+ *   3. chdir to the exe's directory and map C: to it: the game opens its data
+ *      files (art/, sound/, cam/, evt/, *.pal, *.tbl, thotd.cfg) through C:\,
+ *      and GetDriveTypeA answers FIXED for C: so the patched CD check accepts.
+ *   4. Enter at the PE entry with a Windows-style entry stack via hle_call_guest.
  */
 #define _GNU_SOURCE
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <libgen.h>
 #include <unistd.h>
 
 #include "win32hle.h"
 #include "pe_loader.h"
 #include "host.h"
+#include "game_files.h"
 #include "trace.h"
 
-/* Imports resolve by bare name: gamebios.dll's exports first (lifted guest
- * code, found in the dispatch table), then the win32hle shims, then a stub
- * that names itself when first called. */
-static uint32_t resolve(const char *name) {
-    return hle_resolve_or_stub(name);   /* gamebios.dll's imports are shims: gamebios_shim.c */
-}
+int thotd_fix_watcom_sections(const char *path, const pe_image *img);   /* watcom_sections.c */
+extern const win32hle_shim gamebios_shims[];                            /* gamebios.c */
 
-int thotd_fix_watcom_sections(const char *path, const pe_image *img);  /* watcom_sections.c */
+/* Imports resolve by bare name: win32hle shims first (gamebios.dll's imports
+ * are among them), then a stub that names itself when first called. */
+static uint32_t resolve(const char *name) {
+    return hle_resolve_or_stub(name);
+}
 
 static int map_and_bind(const char *path, pe_image *img) {
     if (recomp_pe_map(path, img) != 0) {
@@ -52,26 +48,25 @@ static int map_and_bind(const char *path, pe_image *img) {
     return 0;
 }
 
-extern const win32hle_shim gamebios_shims[];   /* gamebios_shim.c */
-
-/* A game file: first beside the binary (the shipped layout, game/ next to
- * thotd_recomp), then relative to the working directory (a development run
- * from the project root, where the binary is in build/). */
-static void game_file(const char *rel, char *out, size_t n) {
+/* This program's own folder (for finding game/ beside the binary). */
+static void self_dir(char *out, size_t n) {
     char self[1024];
     ssize_t k = readlink("/proc/self/exe", self, sizeof self - 1);
-    if (k > 0) {
-        self[k] = 0;
-        snprintf(out, n, "%s/%s", dirname(self), rel);
-        if (access(out, R_OK) == 0) return;
+    if (k <= 0) {
+        snprintf(out, n, ".");
+        return;
     }
-    snprintf(out, n, "%s", rel);
+    self[k] = 0;
+    thotd_dirname(self, out, n);
 }
 
 int main(int argc, char **argv) {
-    char def_exe[1024];
-    game_file("game/thotd_nocd.exe", def_exe, sizeof def_exe);
-    const char *exe_path = argc > 1 ? argv[1] : def_exe;
+    char dir_self[1024], exe_path[1024];
+    self_dir(dir_self, sizeof dir_self);
+    if (thotd_find_exe(argc > 1 ? argv[1] : NULL, dir_self, exe_path, sizeof exe_path)) {
+        fprintf(stderr, "[host] %s/%s not found (see README: game/ folder)\n", THOTD_GAME_DIR, THOTD_GAME_EXE);
+        return 2;
+    }
 
     recomp_host_init();
     thotd_trace_install();
@@ -88,10 +83,9 @@ int main(int argc, char **argv) {
     hle_module_add(guest, exe.base, exe.resource_rva, exe.resource_size, 1);
 
     /* The game reads its data files from its own directory. */
-    char dirbuf[1024];
-    snprintf(dirbuf, sizeof dirbuf, "%s", exe_path);
-    char *dir = dirname(dirbuf);
-    if (chdir(dir) != 0) fprintf(stderr, "[host] chdir(%s): %m (continuing)\n", dir);
+    char game_dir[1024];
+    thotd_dirname(exe_path, game_dir, sizeof game_dir);
+    if (chdir(game_dir) != 0) fprintf(stderr, "[host] chdir(%s): %m (continuing)\n", game_dir);
 
     /* C: is the game's directory: a hard-drive install. GetDriveTypeA("C:\\")
      * then answers DRIVE_FIXED(3), which the patched CD check requires

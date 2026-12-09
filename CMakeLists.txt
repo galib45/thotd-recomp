@@ -1,12 +1,22 @@
 # =============================================================================
-# thotd_recomp - House of the Dead (1998) static recompilation (Linux, no Wine)
+# thotd_recomp - House of the Dead (1998) static recompilation.
 #
-# Host: pcrecomp/runtime/win32hle (Win32 HLE on libc/POSIX/SDL2), 64-bit
-# "based" guest memory (the guest's 4 GB as one host block; 32-bit flat mode
-# would need i386 SDL2, which this system lacks). Guest images keep their VAs:
-#   game/thotd_nocd.exe   at 0x00400000 (CD check patched to FIXED)
-#   work/gamebios.dll     at 0x02000000 (rebased; device driver stubbed)
-# Generated C is compiled unoptimised via pcrecomp_gen.cmake.
+# One build for both hosts, chosen by the platform:
+#
+#   Windows (MSVC, 32-bit): the lifted game on pcrecomp's native32 host. Its Win32
+#     calls go to the real Windows. Sources: src/windows/, src/common/,
+#     pcrecomp's native32 and recomp32 runtime.
+#       cmake -S . -B build-win -G "Visual Studio 17 2022" -A Win32
+#       cmake --build build-win --config Release
+#
+#   Linux (gcc or clang, 64-bit): the lifted game on pcrecomp's win32hle (Win32 on
+#     libc, POSIX and SDL2). Sources: src/linux/, src/common/, pcrecomp's win32hle.
+#       cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+#       cmake --build build
+#
+# Both need the generated code first (uv run python run_lift.py) and the game's
+# patched exe in game/ (README). The guest image keeps its VAs: game/thotd_nocd.exe
+# at 0x00400000.
 # =============================================================================
 
 cmake_minimum_required(VERSION 3.20)
@@ -16,64 +26,102 @@ project(thotd_recomp VERSION 0.1.0 LANGUAGES C)
 set(CMAKE_C_STANDARD 17)
 
 set(PCRECOMP "${CMAKE_SOURCE_DIR}/pcrecomp" CACHE PATH "pcrecomp checkout")
+set(RECOMP32 "${PCRECOMP}/runtime/recomp32")
 
-# -----------------------------------------------------------------------------
-# Executable
-# -----------------------------------------------------------------------------
-
-set(RUNTIME_SOURCES
-    src/main.c
-    src/watcom_sections.c   # Watcom section-data fix, run after pcrecomp's PE map
-    src/eh_host.c           # landing-pad runtime (recomp_eh_push/pop/owner/resume)
-    src/watcom_setjmp.c     # Watcom __longjmp host shim (thotd_watcom_longjmp)
-    src/trace.c             # THOTD_TRACE_SJ setjmp/longjmp trace
-    src/gamebios_shim.c     # gamebios.dll's four imports as host shims (no DLL needed)
+# Shared by both hosts: the trace, the Watcom setjmp shim, the game's file
+# helpers and the gamebios logic (src/common/).
+set(COMMON_SOURCES
+    src/common/trace.c
+    src/common/watcom_setjmp.c
+    src/common/game_files.c
+    src/common/gamebios.c
 )
 
-add_executable(thotd_recomp ${RUNTIME_SOURCES})
+# -----------------------------------------------------------------------------
+# Windows: native32
+# -----------------------------------------------------------------------------
+if(WIN32)
+    if(CMAKE_CL_64)
+        message(FATAL_ERROR "The Windows build is 32-bit: use -A Win32")
+    endif()
 
-# The win32hle host + shim layer: every .c under runtime/win32hle except the
-# selftests, which bring their own main.
-file(GLOB HLE_SOURCES "${PCRECOMP}/runtime/win32hle/*.c")
-list(FILTER HLE_SOURCES EXCLUDE REGEX "_selftest\\.c$")
-target_sources(thotd_recomp PRIVATE ${HLE_SOURCES})
+    set(NATIVE32 "${PCRECOMP}/runtime/native32")
 
-# Generated recompiled code (exe + gamebios), compiled -O0 -w -fwrapv.
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded")   # /MT: static CRT, as pcrecomp's probes
+
+    add_executable(thotd_recomp
+        src/windows/main.c           # boot: find the exe, native32 map / bind / run
+        src/windows/gamebios.c       # gamebios.dll's four imports as native32 shims
+        ${COMMON_SOURCES}
+        ${NATIVE32}/native32.c       # #includes eh32.c (recomp_eh_*), seh32.c, ...
+        ${RECOMP32}/image_loader.c
+        ${RECOMP32}/recomp_trace.c
+    )
+
+    target_include_directories(thotd_recomp PRIVATE ${NATIVE32} ${RECOMP32})
+
+    # Guest VAs are host addresses (native32 maps each image at its own base);
+    # the globals hold the registers (no RECOMP_LOCAL_REGS: watcom_setjmp.c needs them).
+    target_compile_definitions(thotd_recomp PRIVATE
+        RECOMP_FLAT_MEMORY
+        _CRT_SECURE_NO_WARNINGS
+    )
+
+    # The host is not at the game's base: no ASLR, and a base away from 0x00400000
+    # (the guest image lives there). The main thread's stack is small (256 KB) so
+    # Windows places it below 0x00400000: a 16 MB one took 0x00400000-0x01400000,
+    # the game image's own range, and the host's frames overwrote the game's data.
+    # The lifted code runs on a 16 MB thread created after the map (src/windows/main.c).
+    target_link_options(thotd_recomp PRIVATE
+        /BASE:0x60000000 /FIXED:NO /DYNAMICBASE:NO /NXCOMPAT /STACK:0x40000
+    )
+
+    target_link_libraries(thotd_recomp PRIVATE user32 gdi32 ole32 advapi32 winmm shell32)
+
+    # Debug symbols (a .pdb beside the exe) so a debugger shows the lifted sub_XXXXXXXX names.
+    target_compile_options(thotd_recomp PRIVATE /Zi)
+    target_link_options(thotd_recomp PRIVATE /DEBUG)
+
+# -----------------------------------------------------------------------------
+# Linux: win32hle
+# -----------------------------------------------------------------------------
+else()
+    # win32hle: every .c under runtime/win32hle except the selftests, which bring their own main.
+    file(GLOB HLE_SOURCES "${PCRECOMP}/runtime/win32hle/*.c")
+    list(FILTER HLE_SOURCES EXCLUDE REGEX "_selftest\\.c$")
+
+    add_executable(thotd_recomp
+        src/linux/main.c             # boot: win32hle map / bind / run
+        src/linux/gamebios.c         # gamebios.dll's four imports as win32hle shims
+        src/linux/eh_host.c          # landing-pad runtime (recomp_eh_push/pop/owner/resume)
+        src/linux/watcom_sections.c  # Watcom section-data fix, run after pcrecomp's PE map
+        ${COMMON_SOURCES}
+        ${HLE_SOURCES}
+    )
+
+    target_include_directories(thotd_recomp PRIVATE
+        ${RECOMP32}
+        ${PCRECOMP}/runtime/win32hle
+    )
+
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(SDL2 REQUIRED sdl2)
+    pkg_check_modules(SDL2_TTF REQUIRED SDL2_ttf)
+
+    target_include_directories(thotd_recomp PRIVATE ${SDL2_INCLUDE_DIRS} ${SDL2_TTF_INCLUDE_DIRS})
+    target_link_libraries(thotd_recomp PRIVATE ${SDL2_LIBRARIES} ${SDL2_TTF_LIBRARIES} pthread m)
+endif()
+
+# -----------------------------------------------------------------------------
+# Both: the lifted code (src/recomp/gen), compiled unoptimised, and the project's
+# own include folders. src/common/ holds the headers both hosts share.
+# -----------------------------------------------------------------------------
 include(${PCRECOMP}/cmake/pcrecomp_gen.cmake)
 pcrecomp_gen_sources(thotd_recomp)
 
 target_include_directories(thotd_recomp PRIVATE
     src
+    src/common
     src/recomp
     src/recomp/gen
-    ${PCRECOMP}/runtime/recomp32
-    ${PCRECOMP}/runtime/win32hle
 )
-
-# -----------------------------------------------------------------------------
-# Libraries
-# -----------------------------------------------------------------------------
-
-find_package(PkgConfig REQUIRED)
-pkg_check_modules(SDL2 REQUIRED sdl2)
-pkg_check_modules(SDL2_TTF REQUIRED SDL2_ttf)
-
-target_include_directories(thotd_recomp PRIVATE
-    ${SDL2_INCLUDE_DIRS}
-    ${SDL2_TTF_INCLUDE_DIRS}
-)
-target_link_libraries(thotd_recomp PRIVATE
-    ${SDL2_LIBRARIES}
-    ${SDL2_TTF_LIBRARIES}
-    pthread
-    m
-)
-
-# -----------------------------------------------------------------------------
-# Running
-#
-# The guest images and the game data are read from paths relative to the cwd;
-# run from the project root (main.c chdirs into game/ before entering):
-#   ./build/thotd_recomp                      # defaults: game/thotd_nocd.exe + work/gamebios.dll
-#   ./build/thotd_recomp game/thotd_nocd.exe work/gamebios.dll
-# -----------------------------------------------------------------------------

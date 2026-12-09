@@ -1,5 +1,6 @@
 # Build and intermediates
 build/
+build-win/
 work/
 .venv/
 __pycache__/

@@ -76,6 +76,34 @@ run it there.
 Controls: move the mouse to aim, left click to fire, right click for the other
 button, F11 for fullscreen, Ctrl+Super releases the mouse from the window.
 
+## Windows (32-bit, runs on Windows 10 / 11)
+
+The Windows build runs the lifted game on pcrecomp's `native32` host, so the
+game's Win32 calls go to the real Windows (DirectDraw, DirectSound, the mouse).
+Files: `src/windows/main.c` (boot, file and resource shims), `src/windows/gamebios.c`
+(the four gamebios.dll imports). One `CMakeLists.txt` builds both the Windows and the
+Linux host; it picks by platform.
+
+Needs: Visual Studio 2022 with the C++ x86 tools, CMake, [uv](https://docs.astral.sh/uv/),
+and the `pcrecomp` checkout next to the project (`git clone https://github.com/sp00nznet/pcrecomp`).
+Put the patched exe and the data in `game\` as above (`thotd_nocd.exe` plus `art\`,
+`sound\`, `sprite\`, `evt\`, `cam\`, the `*.pal`, `*.tbl` and `*.cfg` files).
+
+```bat
+uv run python run_lift.py
+cmake -S . -B build-win -G "Visual Studio 17 2022" -A Win32
+cmake --build build-win --config Release --parallel 4
+build-win\Release\thotd_recomp.exe
+```
+
+Run it from the project root (or from anywhere, with `game\` beside the exe).
+Diagnostics: `set THOTD_TRACE_IMPORTS=1` logs every import the game calls. The
+game's `ExitProcess` and message boxes are always logged as `[host]` lines.
+
+Known limits: the CD music (MCI `cdaudio`) is not mapped to `game\Music\TrackNN.wav` yet,
+so there is no music on Windows; a 16-bit relaunch may leave a child process
+running if the parent is killed (end it with `taskkill /F /IM thotd_recomp.exe`).
+
 ## Regenerating after changes
 
 Most changes only touch the host code in `src/`; rebuild with
@@ -86,8 +114,10 @@ run time) or to `run_lift.py` need `uv run python run_lift.py` first.
 
 - `run_lift.py`: lifts `game/thotd_nocd.exe` to C.
 - `seeds.py`: function entry points the disassembler cannot find on its own.
-- `src/main.c`: host entry point, loading and binding.
-- `src/gamebios_shim.c`: host implementations of the four `gamebios.dll` imports.
-- `src/watcom_setjmp.c`, `src/eh_host.c`: setjmp/longjmp support for the Watcom runtime.
-- `src/watcom_sections.c`: loads initialized data sections the Watcom linker leaves out.
+- `src/common/`: shared by both hosts. `game_files.c` (finding the exe, the `C:\` paths,
+  the PE entry point), `gamebios.c` (the four `gamebios.dll` imports' logic), `trace.c`
+  and `watcom_setjmp.c` (setjmp/longjmp for the Watcom runtime).
+- `src/linux/`: `main.c` (boot), `gamebios.c` (win32hle glue), `eh_host.c` (landing pads),
+  `watcom_sections.c` (initialized data the Watcom linker leaves out).
+- `src/windows/`: `main.c` (native32 boot, file and resource shims), `gamebios.c` (native32 glue).
 - `pcrecomp/`: the vendored runtime and lifter (pinned, not modified here).
