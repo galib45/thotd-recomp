@@ -97,6 +97,19 @@ build-win\Release\thotd_recomp.exe
 ```
 
 Run it from the project root (or from anywhere, with `game\` beside the exe).
+
+The game runs in a window by default and the display mode is left alone: the
+picture is scaled to the largest whole multiple of 640x480 that fits, keeps 4:3
+when the window is resized, and the mouse stays in the window while it has the
+focus. `thotd_recomp.exe --fullscreen` (or `set THOTD_FULLSCREEN=1`) runs it as
+it was made, in a 640x480 8-bit exclusive mode: the desktop's display mode and
+the other windows' positions are read before the game starts and put back when
+it ends.
+
+Windows may attach its `DWM8And16BitMitigation` compatibility layer to the exe
+by itself after a full-screen run (it shows under
+`HKCU`/`HKLM\Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers`).
+The windowed mode works with or without it.
 Diagnostics: `set THOTD_TRACE_IMPORTS=1` logs every import the game calls. The
 game's `ExitProcess` and message boxes are always logged as `[host]` lines.
 

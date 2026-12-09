@@ -85,6 +85,70 @@ SPLIT = 400                  # functions per generated C file
 
 DLL_SEEDS = ()               # gamebios.dll has no extra seeds yet
 
+# ---------------------------------------------------------------------------
+# Two fixes to what the disassembler hands the lifter (both measured on the
+# exe; see the notes in README.md, "Generated code size").
+#
+# TABLE: 0x595A30..0x596A48 is data, not code. It is 256 sixteen-byte records
+# (a relocated pointer to 0x00C6DF78 and a few small fields), then a 24-byte
+# descriptor that points back at 0x595A30. The code check accepted it (it
+# decodes cleanly for 4 KB), so it became a function; each of the bytes that
+# decode as a jump into the middle of a record became a new function, and
+# those ran over the table again. 113 copies of the same 8,800 lines of
+# `ffreep` and `add [eax], al`: 46 MB of the 47 MB file. Nothing runs it, so
+# the catalogued entries inside the range are dropped, and seeds there too.
+#
+# SPAN: 0x58FD94..0x590A01 is one unrolled span loop of the rasteriser, inside
+# sub_0058F7A6's body. 75 seeds point into it (the game reaches them through
+# pointers, so each must stay dispatchable). A seed is a start, and a start
+# stops the walk of the body that contains it, so each became its own copy of
+# the loop to its end: 12.5 MB, and 51 copies of the hottest code competing
+# for the instruction cache. Marked as aliases instead, drive32 makes each a
+# stub that enters sub_0058F7A6's own labelled body.
+# ---------------------------------------------------------------------------
+# The same block the twin project's driver excludes (its DATA_IN_CODE): from the
+# last function's ret to the import thunks. Records, descriptor and padding.
+TABLE_LO, TABLE_HI = 0x00595A2C, 0x00596AD8     # data, not code: never lifted
+SPAN_LO, SPAN_HI = 0x0058FD94, 0x00590A02       # span loop: seeds become aliases
+
+
+def lift_catalog(src, dst, seeds):
+    """A copy of the disassembler's catalog with the two fixes applied, and the
+    seed list without the table's addresses. src is left as it is (it is cached)."""
+    with open(src) as f:
+        data = json.load(f)
+    # The lowest span seed stays a start: it is the one body the loop is lifted
+    # as (its walk reaches the other seeds, which then get labels in it). The
+    # rest are aliases of that body.
+    span = sorted(a for a in seeds if SPAN_LO <= a < SPAN_HI)
+    alias = set(span[1:])
+    if span:
+        seeds_keep_start = {span[0]}
+    else:
+        seeds_keep_start = set()
+    kept, have = [], set()
+    dropped = 0
+    for fn in data["functions"]:
+        a = fn["address"]
+        if TABLE_LO <= a < TABLE_HI:
+            dropped += 1
+            continue
+        if a in alias:
+            fn = dict(fn, entry_kind="alias")
+        elif a in seeds_keep_start:
+            fn = dict(fn, entry_kind="start")
+        have.add(a)
+        kept.append(fn)
+    for a in sorted(alias - have):
+        kept.append({"address": a, "name": "sub_%08X" % a, "entry_kind": "alias"})
+    data["functions"] = kept
+    with open(dst, "w") as f:
+        json.dump(data, f)
+    seeds = [a for a in seeds if not (TABLE_LO <= a < TABLE_HI)]
+    log(f"[*] lift catalog: {len(kept)} entries ({dropped} in the data table dropped), "
+        f"{len(alias)} span-loop seeds as aliases, {len(seeds)} seeds")
+    return seeds
+
 
 def log(msg):
     print(msg, flush=True)
@@ -209,7 +273,9 @@ def main():
         cat = os.path.join(WORK, f"{name}.functions.json")
         catalog(image, seeds, cat)
         log(f"[*] {name}: {len(seeds)} extra seeds")
-        _, found = lift_image(image, cat, out_dir, seeds=list(seeds),
+        fixed = os.path.join(WORK, f"{name}.lift.functions.json")
+        seeds = lift_catalog(cat, fixed, seeds)
+        _, found = lift_image(image, fixed, out_dir, seeds=list(seeds),
                               split=SPLIT, log=log)
         entries += found
 

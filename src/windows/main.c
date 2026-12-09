@@ -15,7 +15,14 @@
  *      (gamebios.dll's four are the shims in gamebios.c; the rest are the real
  *      DLL exports), run the PE entry point on the guest stack.
  *
+ * Display: windowed by default, the display left alone (ddraw_window.c).
+ * --fullscreen runs it as it was made, in DirectDraw's exclusive 640x480x8;
+ * the desktop's mode and the other windows' places are read before the game
+ * runs and put back on the way out (display.c), however the run ends.
+ *
+ * Arguments: [--windowed | --fullscreen] [path\to\thotd_nocd.exe]
  * Environment:
+ *   THOTD_FULLSCREEN=1      as --fullscreen (THOTD_WINDOWED=0 too)
  *   THOTD_TRACE_IMPORTS=1   log every import the game calls, with its result
  */
 #define WIN32_LEAN_AND_MEAN
@@ -29,6 +36,8 @@
 #include "native32.h"
 #include "recomp_types.h"
 #include "game_files.h"
+#include "display.h"
+#include "ddraw_window.h"
 
 #define GAME_BASE 0x00400000u
 
@@ -96,8 +105,15 @@ static HMMIO __stdcall rf_mmio_open_a(LPSTR name, LPMMIOINFO info, DWORD flags) 
  * ------------------------------------------------------------------------- */
 static void __stdcall log_exit_process(UINT code) {
     fprintf(stderr, "[host] ExitProcess(%u)\n", code);
-    fflush(stderr);
+    display_restore("the game exited");
     ExitProcess(code);
+}
+
+/* Ctrl+C, Ctrl+Break, the console closed: the desktop's mode back first. */
+static BOOL WINAPI console_ctrl(DWORD type) {
+    (void)type;
+    display_restore("console closed or interrupted");
+    return FALSE;   /* then Windows' default: end the process */
 }
 static int __stdcall log_message_box_a(HWND w, LPCSTR text, LPCSTR caption, UINT type) {
     (void)w;
@@ -127,23 +143,114 @@ static DWORD WINAPI game_thread(LPVOID unused) {
     return g_eax;
 }
 
+/* Windowed: the game's DirectDrawCreate (stdcall, three arguments on the guest
+ * stack). The real one, then the windowed hooks into the object it made:
+ * Windows' colour-mitigation layer rewrites the vtable on each object, over
+ * the hooks ddw_install placed (ddraw_window.c). Bound in place of native32's
+ * own DirectDrawCreate, whose hooks (present callbacks, system-memory
+ * fallback) the windowed surfaces do not need. */
+static void shim_windowed_direct_draw_create(void) {
+    typedef HRESULT (WINAPI *create_t)(void *, void **, void *);
+    static create_t real;
+    if (!real) real = (create_t)GetProcAddress(LoadLibraryA("ddraw.dll"), "DirectDrawCreate");
+    uint32_t *a = (uint32_t *)(uintptr_t)(g_esp + 4);
+    void **out = (void **)(uintptr_t)a[1];
+    g_eax = real ? (uint32_t)real((void *)(uintptr_t)a[0], out, (void *)(uintptr_t)a[2]) : 0x80004005u;
+    if ((HRESULT)g_eax >= 0 && out) ddw_hook_object(*out);
+    g_esp += 4 + 4 * 3;
+}
+
+/* THOTD_PRESENTTRACE=1: once a second, the guest's presented frames per second
+ * and the longest gap between them. The presenter on Linux logs the same, but
+ * the Windows build shows through real DirectDraw, so its Flip is the only
+ * place that sees what the player does. Menus are cheap; gameplay is the number
+ * that matters. */
+static void present_trace(void *surface, int version) {
+    (void)surface;
+    (void)version;
+    static int on = -1;
+    static uint64_t start, last;
+    static unsigned frames, worst_ms;
+    if (on < 0) on = getenv("THOTD_PRESENTTRACE") != NULL;
+    if (!on) return;
+    uint64_t now = GetTickCount64();
+    if (!start) start = last = now;
+    if (last) {
+        unsigned gap = (unsigned)(now - last);
+        if (gap > worst_ms) worst_ms = gap;
+    }
+    last = now;
+    ++frames;
+    if (now - start >= 1000) {
+        fprintf(stderr, "[present] %u frames/s, longest gap %u ms\n",
+                (unsigned)(frames * 1000 / (now - start)), worst_ms);
+        frames = 0, worst_ms = 0, start = now;
+    }
+}
+
+/* The program is a Windows-subsystem one (CMakeLists.txt): it has no console
+ * of its own. Started from a shell it writes its log to that shell's console
+ * (AttachConsole on the parent), so the lines show there and no window opens. */
+static void attach_parent_console(void) {
+    if (!AttachConsole(ATTACH_PARENT_PROCESS)) return;
+    HANDLE out = CreateFileA("CONOUT$", GENERIC_WRITE, FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
+    if (out == INVALID_HANDLE_VALUE) return;
+    SetStdHandle(STD_OUTPUT_HANDLE, out);   /* the native32 children inherit these */
+    SetStdHandle(STD_ERROR_HANDLE, out);
+    freopen("CONOUT$", "w", stdout);
+    freopen("CONOUT$", "w", stderr);
+}
+
 int main(int argc, char **argv) {
+    /* THOTD_LOG=<file>: the host's stderr (and the import trace) appended to a file,
+     * for runs started without a console (a test driver). */
+    const char *log = getenv("THOTD_LOG");
+    if (log && *log) freopen(log, "a", stderr);
+    else attach_parent_console();
+
     /* This program's folder, for game\ beside it. */
     char self[MAX_PATH], self_dir[MAX_PATH] = ".";
     DWORD self_len = GetModuleFileNameA(NULL, self, sizeof self);
     if (self_len > 0 && self_len < sizeof self) thotd_dirname(self, self_dir, sizeof self_dir);
 
+    /* Windowed by default: the game in a window, the display left alone
+     * (ddraw_window.c). --fullscreen (or THOTD_FULLSCREEN=1, or THOTD_WINDOWED=0)
+     * runs it full screen, as it was made. The first other argument is the
+     * exe's path. The relaunches below keep the command line and environment,
+     * so the children see the same choice. */
+    int windowed = 1;
+    if (getenv("THOTD_WINDOWED")) windowed = strcmp(getenv("THOTD_WINDOWED"), "0") != 0;
+    if (getenv("THOTD_FULLSCREEN") && strcmp(getenv("THOTD_FULLSCREEN"), "0")) windowed = 0;
+    const char *exe_arg = NULL;
+    for (int i = 1; i < argc; i++) {
+        if (!_stricmp(argv[i], "--windowed")) windowed = 1;
+        else if (!_stricmp(argv[i], "--fullscreen")) windowed = 0;
+        else if (!exe_arg) exe_arg = argv[i];
+    }
+
     char exe[MAX_PATH];
-    if (thotd_find_exe(argc > 1 ? argv[1] : NULL, self_dir, exe, sizeof exe)) {
+    if (thotd_find_exe(exe_arg, self_dir, exe, sizeof exe)) {
         fprintf(stderr, "[host] %s\\%s not found (see README: game/ folder)\n", THOTD_GAME_DIR, THOTD_GAME_EXE);
         return 2;
     }
 
-    /* 640x480x16 exclusive needs a 16-bit DirectDraw mode, which a 32-bit
-     * desktop does not have: native32 relaunches with Windows' reduced-colour
-     * layer. Returns -1 when no relaunch happened (carry on). */
-    int rc = native32_require_color_depth(16);
-    if (rc != -1) return rc;   /* relaunched: this process only waited for the child, which ran the game */
+    /* The desktop's mode, read before anything can change it, and put back on
+     * every way out (display.c). */
+    display_save();
+    SetConsoleCtrlHandler(console_ctrl, TRUE);
+
+    /* Full screen: the game's exclusive mode needs DirectDraw's 8/16-bit modes,
+     * which a 32-bit desktop does not have, so native32 relaunches under
+     * Windows' reduced-colour layer. Returns -1 when no relaunch happened (carry
+     * on). Windowed, no mode is set and the surfaces are the host's, so no
+     * layer is wanted. */
+    if (!windowed) {
+        int rc = native32_require_color_depth(16);
+        if (rc != -1) {        /* relaunched: this process only waited for the child, which ran the game */
+            display_restore("the game's processes ended");
+            return rc;
+        }
+    }
 
     /* the exe's full path first: the cwd is about to change */
     if (GetFullPathNameA(exe, sizeof exe, exe, NULL) == 0) {
@@ -186,6 +293,13 @@ int main(int argc, char **argv) {
     native32_set_command_line("thotd.exe");
     native32_trace_native = getenv("THOTD_TRACE_IMPORTS") != NULL;
     native32_init();
+    native32_on_present(present_trace);
+
+    /* Windowed: DirectDraw's vtables hooked before the game makes its object. */
+    if (windowed && !ddw_install()) {
+        fprintf(stderr, "[host] windowed DirectDraw unavailable: full screen\n");
+        windowed = 0;
+    }
 
     uint32_t span = native32_map(exe, GAME_BASE);
     if (!span) {
@@ -207,6 +321,8 @@ int main(int argc, char **argv) {
     static native32_shim_t all_shims[64];
     int n_all = 0;
     for (int i = 0; i < gamebios_shim_count; i++) all_shims[n_all++] = gamebios_shims_win[i];
+    if (windowed)
+        all_shims[n_all++] = (native32_shim_t){ "DirectDrawCreate", (recomp_func_t)shim_windowed_direct_draw_create, 0 };
     int unresolved = native32_bind(GAME_BASE, all_shims, n_all);
     if (unresolved)
         fprintf(stderr, "[host] %d import(s) unresolved (see [bind] lines above)\n", unresolved);
@@ -236,5 +352,6 @@ int main(int argc, char **argv) {
     WaitForSingleObject(t, INFINITE);
     DWORD rc_game = 0;
     GetExitCodeThread(t, &rc_game);
+    display_restore("the game returned");
     return (int)rc_game;
 }

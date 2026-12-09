@@ -52,6 +52,8 @@ if(WIN32)
     add_executable(thotd_recomp
         src/windows/main.c           # boot: find the exe, native32 map / bind / run
         src/windows/gamebios.c       # gamebios.dll's four imports as native32 shims
+        src/windows/display.c        # the desktop's display mode, put back on exit
+        src/windows/ddraw_window.c   # --windowed: the exclusive 640x480x8 in a window
         ${COMMON_SOURCES}
         ${NATIVE32}/native32.c       # #includes eh32.c (recomp_eh_*), seh32.c, ...
         ${RECOMP32}/image_loader.c
@@ -72,8 +74,13 @@ if(WIN32)
     # Windows places it below 0x00400000: a 16 MB one took 0x00400000-0x01400000,
     # the game image's own range, and the host's frames overwrote the game's data.
     # The lifted code runs on a 16 MB thread created after the map (src/windows/main.c).
+    # A Windows-subsystem program: started from a console it gets no console
+    # window of its own (a console program's pseudo-console window showed up
+    # beside the game). main() still runs (/ENTRY:mainCRTStartup); its log
+    # lines go to the parent shell's console when there is one (src/windows/main.c).
     target_link_options(thotd_recomp PRIVATE
         /BASE:0x60000000 /FIXED:NO /DYNAMICBASE:NO /NXCOMPAT /STACK:0x40000
+        /SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup
     )
 
     target_link_libraries(thotd_recomp PRIVATE user32 gdi32 ole32 advapi32 winmm shell32)

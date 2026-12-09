@@ -11,7 +11,7 @@
 
 /* The patched exe the lifter reads and the hosts run (README: game/). */
 #define THOTD_GAME_DIR "game"
-#define THOTD_GAME_EXE "thotd_nocd.exe"
+#define THOTD_GAME_EXE "thotd.exe"
 
 /* The folder part of path, without a trailing separator ("/" or "\"); "." when
  * the path has none. out always gets a terminated string (truncated if needed). */

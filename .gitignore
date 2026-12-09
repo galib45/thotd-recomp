@@ -1,6 +1,8 @@
 # Build and intermediates
 build/
 build-win/
+build-opt/
+build-win-opt/
 work/
 .venv/
 __pycache__/
@@ -17,3 +19,4 @@ game/
 
 # pcrecomp is a vendored git checkout pinned to its own commit; never flatten it
 /pcrecomp/
+build-win-dev/
