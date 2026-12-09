@@ -14,8 +14,8 @@
 #       cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 #       cmake --build build
 #
-# Both need the generated code first (uv run python run_lift.py) and the game's
-# patched exe in game/ (README). The guest image keeps its VAs: game/thotd_nocd.exe
+# Both need the generated code first (uv run python run_lift.py; README) and the game files
+# in game/ (the launcher makes it from the disc). The lift reads work/thotd_nocd.exe; the guest image keeps its VAs
 # at 0x00400000.
 # =============================================================================
 
@@ -35,7 +35,16 @@ set(COMMON_SOURCES
     src/common/watcom_setjmp.c
     src/common/game_files.c
     src/common/gamebios.c
+    src/common/cdmusic.c         # the CD music: the game's MCI command strings, from Music\TrackNN.wav
 )
+
+# -----------------------------------------------------------------------------
+# The launcher (src/launcher): sets up game\ from a PC CD image (.cue + .bin).
+# Plain C with no libraries, built on both platforms. Its disc reader (disc.c)
+# is what a GUI will call too.
+# -----------------------------------------------------------------------------
+add_executable(thotd_launcher src/launcher/main.c src/launcher/disc.c)
+target_include_directories(thotd_launcher PRIVATE src/launcher)
 
 # -----------------------------------------------------------------------------
 # Windows: native32
@@ -101,6 +110,7 @@ else()
         src/linux/main.c             # boot: win32hle map / bind / run
         src/linux/gamebios.c         # gamebios.dll's four imports as win32hle shims
         src/linux/eh_host.c          # landing-pad runtime (recomp_eh_push/pop/owner/resume)
+        src/linux/music.c            # the CD music on its own SDL audio device
         src/linux/watcom_sections.c  # Watcom section-data fix, run after pcrecomp's PE map
         ${COMMON_SOURCES}
         ${HLE_SOURCES}

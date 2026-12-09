@@ -28,9 +28,18 @@
 #include "host.h"
 #include "game_files.h"
 #include "trace.h"
+#include "cdmusic.h"
+
+extern const uint32_t recomp_entry_va;   /* the lifted image's entry point (generated: run_lift.py) */
+
+/* The CD music (music.c) and the win32hle MCI hook it answers through. */
+const cdmusic_host_t *linux_music_host(void);
+extern uint32_t (*hle_mci_hook)(const char *cmd, char *ret, uint32_t retn);
+static uint32_t mci_string(const char *cmd, char *ret, uint32_t retn) { return cdmusic_command(cmd, ret, retn); }
 
 int thotd_fix_watcom_sections(const char *path, const pe_image *img);   /* watcom_sections.c */
-extern const win32hle_shim gamebios_shims[];                            /* gamebios.c */
+extern const win32hle_shim gamebios_shims[];
+extern const win32hle_shim music_shims[];          /* music.c: the aux devices (CD audio) */
 
 /* Imports resolve by bare name: win32hle shims first (gamebios.dll's imports
  * are among them), then a stub that names itself when first called. */
@@ -72,6 +81,7 @@ int main(int argc, char **argv) {
     thotd_trace_install();
     /* gamebios.dll is not loaded: its four imports are host shims. */
     win32hle_register(gamebios_shims);
+    win32hle_register(music_shims);
 
     pe_image exe;
     if (map_and_bind(exe_path, &exe)) return 2;
@@ -85,6 +95,17 @@ int main(int argc, char **argv) {
     /* The game reads its data files from its own directory. */
     char game_dir[1024];
     thotd_dirname(exe_path, game_dir, sizeof game_dir);
+
+    /* The game's CD music: tracks 2..N from game/Music/TrackNN.wav (the launcher makes them). */
+    {
+        char music_dir[1100];
+        snprintf(music_dir, sizeof music_dir, "%s/Music", game_dir);
+        /* absolute: the host changes folder to the exe's below, and a relative path would stop finding the tracks */
+        char *real = realpath(music_dir, NULL);
+        cdmusic_bind(linux_music_host(), real ? real : music_dir);
+        free(real);
+        hle_mci_hook = mci_string;
+    }
     if (chdir(game_dir) != 0) fprintf(stderr, "[host] chdir(%s): %m (continuing)\n", game_dir);
 
     /* C: is the game's directory: a hard-drive install. GetDriveTypeA("C:\\")
@@ -93,7 +114,8 @@ int main(int argc, char **argv) {
      * so it answers REMOVABLE like a real empty floppy drive. */
     hle_set_drive('C', ".");
 
-    hle_set_command_line("thotd.exe");
+    /* -cd_nocheck: the game's own switch, which skips its search for the CD (the files are on disk) */
+    hle_set_command_line("thotd.exe -cd_nocheck");
 
     /* The display. Without this no SDL window is ever created: the guest's
      * CreateWindowEx and DirectDraw calls all succeed, but nothing shows the
@@ -107,7 +129,12 @@ int main(int argc, char **argv) {
     uint32_t args[2];
     args[0] = 1;
     args[1] = hle_guest_strdup("thotd.exe");
-    uint32_t rc = hle_call_guest(exe.entry, 2, args);
+    /* The code that runs is the lifted build's: its entry point (run_lift.py). The
+     * exe loaded above is for its resources; a different build still runs. */
+    if (exe.entry != recomp_entry_va)
+        fprintf(stderr, "[host] %s is not the build the code was lifted from (its entry %08X, the lifted %08X): "
+                "running the lifted code with its resources\n", exe_path, exe.entry, recomp_entry_va);
+    uint32_t rc = hle_call_guest(recomp_entry_va, 2, args);
 
     fprintf(stderr, "[host] exited with %u\n", rc);
     return (int)rc;

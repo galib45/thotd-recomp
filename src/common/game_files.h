@@ -19,8 +19,8 @@ void thotd_dirname(const char *path, char *out, size_t n);
 
 /* The game's exe, into out:
  *   arg (argv[1]) if given,
- *   else game/thotd_nocd.exe beside self_dir (the host's own folder),
- *   else game/thotd_nocd.exe in the working directory.
+ *   else game/thotd.exe beside self_dir (the host's own folder),
+ *   else game/thotd.exe in the working directory.
  * Returns 0 when a file was found, 1 when none exists. */
 int thotd_find_exe(const char *arg, const char *self_dir, char *out, size_t n);
 

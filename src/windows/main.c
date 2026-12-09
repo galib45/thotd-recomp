@@ -37,6 +37,7 @@
 #include "recomp_types.h"
 #include "game_files.h"
 #include "display.h"
+#include "cdmusic.h"
 #include "ddraw_window.h"
 
 #define GAME_BASE 0x00400000u
@@ -44,6 +45,7 @@
 extern native32_shim_t gamebios_shims_win[];   /* gamebios.c */
 extern const int gamebios_shim_count;
 extern int native32_trace_native;              /* native32's per-call log */
+extern const uint32_t recomp_entry_va;         /* the lifted image's entry point (generated: run_lift.py) */
 
 /* The lifted code's fallbacks (generated dispatch first, then these). */
 recomp_func_t recomp_lookup_manual(uint32_t va) { (void)va; return NULL; }
@@ -97,6 +99,19 @@ static BOOL __stdcall rf_move_file_a(LPCSTR from, LPCSTR to) {
 static HMMIO __stdcall rf_mmio_open_a(LPSTR name, LPMMIOINFO info, DWORD flags) {
     char buf[MAX_PATH];
     return mmioOpenA((LPSTR)thotd_guest_path(g_game_dir, name, buf, sizeof buf), info, flags);
+}
+
+/* ---------------------------------------------------------------------------
+ * The CD music. The game's MCI "cdaudio" command strings are answered by
+ * cdmusic.c; a track's WAV file plays through the system's own player (once;
+ * cdmusic asks again when it wants the track to loop, as a CD does).
+ * ------------------------------------------------------------------------- */
+static int win_music_start(const char *path) { return PlaySoundA(path, NULL, SND_FILENAME | SND_ASYNC) ? 0 : -1; }
+static void win_music_stop(void) { PlaySoundA(NULL, NULL, 0); }
+static uint32_t win_music_now(void) { return (uint32_t)GetTickCount(); }
+static DWORD __stdcall mci_send_string_a(LPCSTR cmd, LPSTR ret, UINT retn, HWND callback) {
+    (void)callback;
+    return cdmusic_command(cmd, ret, retn);
 }
 
 /* ---------------------------------------------------------------------------
@@ -290,7 +305,10 @@ int main(int argc, char **argv) {
     if (!SetCurrentDirectoryA(g_game_dir))
         fprintf(stderr, "[host] cannot enter %s (continuing)\n", g_game_dir);
 
-    native32_set_command_line("thotd.exe");
+    /* -cd_nocheck: the game's own switch, which skips its search for the CD. The
+     * files are on disk; the lifted exe's CD check is patched too (tools/patch_nocd.py),
+     * but the second check, which looks for a file on the drive, needs this. */
+    native32_set_command_line("thotd.exe -cd_nocheck");
     native32_trace_native = getenv("THOTD_TRACE_IMPORTS") != NULL;
     native32_init();
     native32_on_present(present_trace);
@@ -316,6 +334,15 @@ int main(int argc, char **argv) {
     native32_redirect("DeleteFileA", (void *)rf_delete_file_a);
     native32_redirect("MoveFileA", (void *)rf_move_file_a);
     native32_redirect("mmioOpenA", (void *)rf_mmio_open_a);
+    native32_redirect("mciSendStringA", (void *)mci_send_string_a);
+
+    /* The CD music: Music\TrackNN.wav beside the game's exe (the launcher makes them). */
+    {
+        static const cdmusic_host_t music = { win_music_start, win_music_stop, win_music_now };
+        char music_dir[MAX_PATH + 16];
+        snprintf(music_dir, sizeof music_dir, "%s\\Music", g_game_dir);
+        cdmusic_bind(&music, music_dir);
+    }
 
     /* One bind with every shim (gamebios.dll's four). DirectSound is the real one. */
     static native32_shim_t all_shims[64];
@@ -343,7 +370,12 @@ int main(int argc, char **argv) {
      * table (.idata at 0x01390000): the gameplay freeze. The main thread has a
      * small stack (/STACK in CMakeLists.txt, below 0x00400000); this thread's
      * stack is reserved now, after the image is mapped, so it cannot land there. */
-    g_entry = GAME_BASE + entry_rva;
+    /* The code that runs is the lifted build's: its entry point (run_lift.py),
+     * not this exe's. A different exe still runs, for its resources; say so. */
+    g_entry = recomp_entry_va;
+    if (GAME_BASE + entry_rva != g_entry)
+        fprintf(stderr, "[host] %s is not the build the code was lifted from (its entry %08X, the lifted %08X): "
+                "running the lifted code with its resources\n", exe, GAME_BASE + entry_rva, g_entry);
     HANDLE t = CreateThread(NULL, GAME_THREAD_STACK, game_thread, NULL, STACK_SIZE_PARAM_IS_A_RESERVATION, NULL);
     if (!t) {
         fprintf(stderr, "[host] cannot start the game thread (error %lu)\n", GetLastError());

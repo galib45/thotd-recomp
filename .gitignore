@@ -13,6 +13,7 @@ src/recomp/gen/
 
 # Copyrighted game data and patched binaries - never commit
 game/
+game.bak/
 
 # Core dumps
 *.core
@@ -20,3 +21,4 @@ game/
 # pcrecomp is a vendored git checkout pinned to its own commit; never flatten it
 /pcrecomp/
 build-win-dev/
+build-linux-dev/

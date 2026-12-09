@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Lift The House of the Dead (1998) into C for the thotd_recomp host.
 
-    game/thotd_nocd.exe   -> src/recomp/gen/
+    work/thotd_nocd.exe   -> src/recomp/gen/   (the CD-patched exe, README step 2-3)
     work/gamebios.dll     -> src/recomp/gen/gamebios/   (rebased to 0x02000000)
 
 Run from anywhere:  uv run python run_lift.py
@@ -23,6 +23,7 @@ for _sub in ("pe", "disasm", "lift"):
 sys.path.insert(0, ROOT)
 
 import drive32  # noqa: E402
+from pe_analyze import analyze_pe  # noqa: E402
 from drive32 import lift_image  # noqa: E402
 from seeds import EXE_SEEDS  # noqa: E402
 
@@ -74,7 +75,9 @@ def _patched_lift_function_linear(lifter, name, insns, leaders, addr, **kw):
 
 drive32.lift_function_linear = _patched_lift_function_linear
 
-EXE = os.path.join(ROOT, "game", "thotd_nocd.exe")
+# The executable to lift: the game with its CD check already patched (README,
+# "How to patch"), placed in work\ by hand. The lifter only lifts; it patches nothing.
+EXE = os.path.join(ROOT, "work", "thotd_nocd.exe")
 DLL_SRC = os.path.join(ROOT, "game", "gamebios.dll")
 DLL = os.path.join(ROOT, "work", "gamebios.dll")       # rebased copy
 DLL_BASE = 0x02000000        # exe occupies 0x00400000-0x013F0000
@@ -86,68 +89,33 @@ SPLIT = 400                  # functions per generated C file
 DLL_SEEDS = ()               # gamebios.dll has no extra seeds yet
 
 # ---------------------------------------------------------------------------
-# Two fixes to what the disassembler hands the lifter (both measured on the
-# exe; see the notes in README.md, "Generated code size").
-#
-# TABLE: 0x595A30..0x596A48 is data, not code. It is 256 sixteen-byte records
-# (a relocated pointer to 0x00C6DF78 and a few small fields), then a 24-byte
-# descriptor that points back at 0x595A30. The code check accepted it (it
-# decodes cleanly for 4 KB), so it became a function; each of the bytes that
-# decode as a jump into the middle of a record became a new function, and
-# those ran over the table again. 113 copies of the same 8,800 lines of
-# `ffreep` and `add [eax], al`: 46 MB of the 47 MB file. Nothing runs it, so
-# the catalogued entries inside the range are dropped, and seeds there too.
-#
-# SPAN: 0x58FD94..0x590A01 is one unrolled span loop of the rasteriser, inside
-# sub_0058F7A6's body. 75 seeds point into it (the game reaches them through
-# pointers, so each must stay dispatchable). A seed is a start, and a start
-# stops the walk of the body that contains it, so each became its own copy of
-# the loop to its end: 12.5 MB, and 51 copies of the hottest code competing
-# for the instruction cache. Marked as aliases instead, drive32 makes each a
-# stub that enters sub_0058F7A6's own labelled body.
+# Data in the code section. Watcom keeps tables in its code section, and the
+# disassembler takes any bytes that happen to decode for code. One table here
+# (256 sixteen-byte records of relocated pointers, then a descriptor) was lifted
+# as 113 overlapping functions: 46 MB of a 47 MB file, and nothing runs it. The
+# ranges are found from the executable's relocations (tools/exe_tools.py), so
+# any build works; the catalogued entries and seeds inside them are dropped.
 # ---------------------------------------------------------------------------
-# The same block the twin project's driver excludes (its DATA_IN_CODE): from the
-# last function's ret to the import thunks. Records, descriptor and padding.
-TABLE_LO, TABLE_HI = 0x00595A2C, 0x00596AD8     # data, not code: never lifted
-SPAN_LO, SPAN_HI = 0x0058FD94, 0x00590A02       # span loop: seeds become aliases
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+import exe_tools  # noqa: E402
 
 
-def lift_catalog(src, dst, seeds):
-    """A copy of the disassembler's catalog with the two fixes applied, and the
-    seed list without the table's addresses. src is left as it is (it is cached)."""
+def lift_catalog(src, dst, seeds, data_ranges):
+    """A copy of the disassembler's catalog without the entries inside the data
+    ranges, and the seed list without them. src is left as it is (it is cached)."""
+    def in_data(a):
+        return any(lo <= a < hi for lo, hi, _, _ in data_ranges)
     with open(src) as f:
         data = json.load(f)
-    # The lowest span seed stays a start: it is the one body the loop is lifted
-    # as (its walk reaches the other seeds, which then get labels in it). The
-    # rest are aliases of that body.
-    span = sorted(a for a in seeds if SPAN_LO <= a < SPAN_HI)
-    alias = set(span[1:])
-    if span:
-        seeds_keep_start = {span[0]}
-    else:
-        seeds_keep_start = set()
-    kept, have = [], set()
-    dropped = 0
-    for fn in data["functions"]:
-        a = fn["address"]
-        if TABLE_LO <= a < TABLE_HI:
-            dropped += 1
-            continue
-        if a in alias:
-            fn = dict(fn, entry_kind="alias")
-        elif a in seeds_keep_start:
-            fn = dict(fn, entry_kind="start")
-        have.add(a)
-        kept.append(fn)
-    for a in sorted(alias - have):
-        kept.append({"address": a, "name": "sub_%08X" % a, "entry_kind": "alias"})
+    kept = [fn for fn in data["functions"] if not in_data(fn["address"])]
+    dropped = len(data["functions"]) - len(kept)
     data["functions"] = kept
     with open(dst, "w") as f:
         json.dump(data, f)
-    seeds = [a for a in seeds if not (TABLE_LO <= a < TABLE_HI)]
-    log(f"[*] lift catalog: {len(kept)} entries ({dropped} in the data table dropped), "
-        f"{len(alias)} span-loop seeds as aliases, {len(seeds)} seeds")
-    return seeds
+    kept_seeds = [a for a in seeds if not in_data(a)]
+    log(f"[*] lift catalog: {len(kept)} entries ({dropped} inside data dropped), "
+        f"{len(seeds) - len(kept_seeds)} seed(s) dropped, {len(kept_seeds)} seeds")
+    return kept_seeds
 
 
 def log(msg):
@@ -198,8 +166,9 @@ def catalog(image, seeds, out_json):
         f.write(key)
 
 
-def write_merged(out_dir, entries):
-    """recomp_funcs.h + recomp_dispatch.c over every entry of every image."""
+def write_merged(out_dir, entries, entry_va):
+    """recomp_funcs.h + recomp_dispatch.c over every entry of every image. entry_va: the
+    lifted image's entry point (its PE header's), where the host starts the game."""
     os.makedirs(out_dir, exist_ok=True)
     with open(os.path.join(out_dir, "recomp_funcs.h"), "w", newline="\n") as f:
         f.write("/* Auto-generated function declarations - DO NOT EDIT */\n")
@@ -208,6 +177,8 @@ def write_merged(out_dir, entries):
         # (src/watcom_setjmp.c); declare it for the generated file.
         f.write("void thotd_watcom_longjmp(void);  /* src/watcom_setjmp.c */\n\n")
         f.write(f"/* {len(entries)} recompiled functions */\n\n")
+        # the lifted image's entry point: the host starts the game here, whichever exe it loaded for resources
+        f.write("extern const uint32_t recomp_entry_va;\n\n")
         for a in entries:
             f.write(f"void sub_{a:08X}(void);  /* 0x{a:08X} */\n")
     with open(os.path.join(out_dir, "recomp_dispatch.c"), "w", newline="\n") as f:
@@ -218,6 +189,7 @@ def write_merged(out_dir, entries):
             f.write(f"    {{ 0x{a:08X}u, sub_{a:08X} }},\n")
         f.write("};\n\n")
         f.write(f"const uint32_t recomp_dispatch_count = {len(entries)};\n")
+        f.write(f"const uint32_t recomp_entry_va = 0x{entry_va:08X}u;\n")
     log(f"[*] wrote recomp_funcs.h and recomp_dispatch.c ({len(entries)} entries)")
 
 
@@ -258,6 +230,8 @@ def keep_unchanged_mtimes(snap):
 def main():
     os.makedirs(WORK, exist_ok=True)
     snap = snapshot_gen(GEN) if os.path.isdir(GEN) else {}
+    if not os.path.isfile(EXE):
+        sys.exit(f"{EXE} is missing: put the CD-patched game executable there first (README, Build)")
 
     # gamebios.dll is not lifted: its four imports are host shims
     # (src/gamebios_shim.c), so the build needs no DLL and no rebased copy.
@@ -274,13 +248,19 @@ def main():
         catalog(image, seeds, cat)
         log(f"[*] {name}: {len(seeds)} extra seeds")
         fixed = os.path.join(WORK, f"{name}.lift.functions.json")
-        seeds = lift_catalog(cat, fixed, seeds)
+        data_ranges = exe_tools.find_data_in_code(exe_tools.load(image))
+        for lo, hi, stride, n in data_ranges:
+            log(f"[*] data in the code section: 0x{lo:08X}-0x{hi:08X} ({n} records of {stride} bytes): not lifted")
+        seeds = lift_catalog(cat, fixed, seeds, data_ranges)
         _, found = lift_image(image, fixed, out_dir, seeds=list(seeds),
                               split=SPLIT, log=log)
         entries += found
 
     entries.sort()
-    write_merged(GEN, entries)
+    info = analyze_pe(EXE)
+    entry_va = info.image_base + info.entry_point_rva
+    log(f"[*] entry point 0x{entry_va:08X}")
+    write_merged(GEN, entries, entry_va)
     keep_unchanged_mtimes(snap)
     log(f"[*] done: {len(entries)} dispatchable entries")
 
