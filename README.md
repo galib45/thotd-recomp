@@ -146,6 +146,12 @@ This project builds on the work of these repositories. Thank you.
   game, built on pcrecomp by the same author. Its CMake options, its host and its
   notes on the game's memory layout were the reference for our build and for the
   Windows investigation.
+- **[TawhidI-602/The-House-of-the-Dead-ReWrithe](https://github.com/TawhidI-602/The-House-of-the-Dead-ReWrithe)**:
+  a fan-made C++ rewrite of the arcade and PC versions of the game. It combines
+  the game logic of both, with its own tools, menus and documentation. We use it as
+  a guide for the extra features we plan to add (for example, the game's modes and
+  menus). It is a separate project; this repository does not copy its code. Check
+  its license before reusing any code from it.
 - **[yappologistic/CUI](https://github.com/yappologistic/CUI)**: the immediate-mode
   UI library the launcher window is drawn with.
 - **[SubmitGame/awesome-decomp-games](https://github.com/SubmitGame/awesome-decomp-games)**:
