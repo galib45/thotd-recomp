@@ -111,6 +111,7 @@ else()
         src/linux/gamebios.c         # gamebios.dll's four imports as win32hle shims
         src/linux/eh_host.c          # landing-pad runtime (recomp_eh_push/pop/owner/resume)
         src/linux/music.c            # the CD music on its own SDL audio device
+        src/linux/host_shims.c       # win32hle imports pcrecomp lacks (GetClipCursor)
         src/linux/watcom_sections.c  # Watcom section-data fix, run after pcrecomp's PE map
         ${COMMON_SOURCES}
         ${HLE_SOURCES}

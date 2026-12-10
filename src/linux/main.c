@@ -32,14 +32,12 @@
 
 extern const uint32_t recomp_entry_va;   /* the lifted image's entry point (generated: run_lift.py) */
 
-/* The CD music (music.c) and the win32hle MCI hook it answers through. */
+/* The CD music host (music.c). Its mciSendStringA shim is in music_shims. */
 const cdmusic_host_t *linux_music_host(void);
-extern uint32_t (*hle_mci_hook)(const char *cmd, char *ret, uint32_t retn);
-static uint32_t mci_string(const char *cmd, char *ret, uint32_t retn) { return cdmusic_command(cmd, ret, retn); }
 
 int thotd_fix_watcom_sections(const char *path, const pe_image *img);   /* watcom_sections.c */
 extern const win32hle_shim gamebios_shims[];
-extern const win32hle_shim music_shims[];          /* music.c: the aux devices (CD audio) */
+void linux_register_shims(void);                   /* host_shims.c: our shims, ordered before pcrecomp's */
 
 /* Imports resolve by bare name: win32hle shims first (gamebios.dll's imports
  * are among them), then a stub that names itself when first called. */
@@ -77,11 +75,11 @@ int main(int argc, char **argv) {
         return 2;
     }
 
+    linux_register_shims();   /* must come before recomp_host_init(): see host_shims.c */
     recomp_host_init();
     thotd_trace_install();
     /* gamebios.dll is not loaded: its four imports are host shims. */
     win32hle_register(gamebios_shims);
-    win32hle_register(music_shims);
 
     pe_image exe;
     if (map_and_bind(exe_path, &exe)) return 2;
@@ -104,7 +102,6 @@ int main(int argc, char **argv) {
         char *real = realpath(music_dir, NULL);
         cdmusic_bind(linux_music_host(), real ? real : music_dir);
         free(real);
-        hle_mci_hook = mci_string;
     }
     if (chdir(game_dir) != 0) fprintf(stderr, "[host] chdir(%s): %m (continuing)\n", game_dir);
 

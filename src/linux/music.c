@@ -108,10 +108,20 @@ static void aux_get_volume(void) {                      /* (id, DWORD *volume) *
 }
 static void aux_set_volume(void) { RET(0, 2); }         /* (id, volume) */
 
+/* mciSendStringA(cmd, ret, retn, callback): the game's CD commands go to cdmusic.
+ * Registered before recomp_host_init() via linux_register_shims() (host_shims.c). */
+static void mci_send_string_a(void) {
+    const char *cmd = (const char *)APTR(0);
+    char *ret = (char *)APTR(1);
+    uint32_t retn = A32(2);
+    RET(cdmusic_command(cmd, ret, retn), 4);
+}
+
 const win32hle_shim music_shims[] = {
     { "auxGetNumDevs",  aux_get_num_devs },
     { "auxGetDevCapsA", aux_get_dev_caps },
     { "auxGetVolume",   aux_get_volume },
     { "auxSetVolume",   aux_set_volume },
+    { "mciSendStringA", mci_send_string_a },
     { NULL, NULL }
 };
