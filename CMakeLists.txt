@@ -90,6 +90,7 @@ set(COMMON_SOURCES
     src/common/game_files.c
     src/common/gamebios.c
     src/common/cdmusic.c         # the CD music: the game's MCI command strings, from Music\TrackNN.wav
+    src/common/hotkeys.c         # F11 fullscreen, F10 overlay (FPS), Ctrl+G mouse grab: state and text
 )
 
 if(WIN32)
@@ -159,6 +160,7 @@ else()
         src/linux/eh_host.c          # landing-pad runtime (recomp_eh_push/pop/owner/resume)
         src/linux/music.c            # the CD music on its own SDL audio device
         src/linux/host_shims.c       # win32hle imports pcrecomp lacks (GetClipCursor)
+        src/linux/hotkeys.c          # the host keys: F11, F10 overlay, Ctrl+G grab (over pcrecomp's screen hooks)
         src/linux/watcom_sections.c  # Watcom section-data fix, run after pcrecomp's PE map
         ${COMMON_SOURCES}
         ${HLE_SOURCES}

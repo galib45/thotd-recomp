@@ -83,8 +83,10 @@ folder you start it from.
 | Mouse | Aim |
 | Left click | Fire |
 | Right click | The other button |
-| F11 or Alt+Enter | Fullscreen |
-| Ctrl+Super | Release the mouse from the window |
+| F11 | Fullscreen on / off |
+| F10 | On-screen overlay on / off (shows the FPS, and the fullscreen and mouse grab state) |
+| Ctrl+G | Mouse grab on / off (on: the mouse stays in the game window) |
+| Ctrl+Super | Release the mouse from the window (Linux) |
 
 On the launcher, **Show log** shows what each step did. If the game stops
 unexpectedly, the log of the game is printed to the terminal you started it from.

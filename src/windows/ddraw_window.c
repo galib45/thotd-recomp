@@ -51,6 +51,7 @@
 #include <string.h>
 
 #include "ddraw_window.h"
+#include "hotkeys.h"   /* F11 fullscreen, F10 overlay (FPS), Ctrl+G mouse grab (src/common/hotkeys.c) */
 
 #define GAME_W 640
 #define GAME_H 480
@@ -101,8 +102,52 @@ static WNDPROC g_game_proc;          /* the game's procedure, which ours passes 
 static int g_subclassed, g_placed, g_replace, g_placing, g_clipped;
 static RECT g_place;                 /* where the player has the window */
 
+/* F11: the window fills its monitor with no frame (and back). The picture scales to
+ * the client area, so it fills the monitor too, with its 4:3 bars. Its size and place
+ * are kept for the way back. */
+static int g_borderless;
+
+static void toggle_fullscreen(void) {
+    if (!g_hwnd) return;
+    if (!g_borderless) {
+        GetWindowRect(g_hwnd, &g_place);
+        MONITORINFO mi = { sizeof mi };
+        GetMonitorInfoA(MonitorFromWindow(g_hwnd, MONITOR_DEFAULTTONEAREST), &mi);
+        DWORD style = (DWORD)GetWindowLongA(g_hwnd, GWL_STYLE);
+        SetWindowLongA(g_hwnd, GWL_STYLE, (LONG)((style & ~(WS_CAPTION | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX))
+                                                 | WS_POPUP));
+        SetWindowPos(g_hwnd, HWND_NOTOPMOST, mi.rcMonitor.left, mi.rcMonitor.top, mi.rcMonitor.right - mi.rcMonitor.left,
+                     mi.rcMonitor.bottom - mi.rcMonitor.top, SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+        g_borderless = 1;
+    } else {
+        DWORD style = (DWORD)GetWindowLongA(g_hwnd, GWL_STYLE);
+        SetWindowLongA(g_hwnd, GWL_STYLE, (LONG)((style & ~WS_POPUP) | WS_OVERLAPPEDWINDOW));
+        SetWindowPos(g_hwnd, HWND_NOTOPMOST, g_place.left, g_place.top, g_place.right - g_place.left,
+                     g_place.bottom - g_place.top, SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+        g_borderless = 0;
+    }
+    fprintf(stderr, "[keys] fullscreen %s (F11)\n", g_borderless ? "on" : "off");
+    blit_to_window();
+}
+
 static LRESULT CALLBACK window_proc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
     switch (m) {
+    case WM_KEYDOWN: case WM_SYSKEYDOWN: {   /* the host's keys; a repeat (bit 30) does nothing */
+        if ((lp >> 30) & 1) break;
+        if (wp == VK_F11) { toggle_fullscreen(); return 0; }
+        if (wp == VK_F10) {
+            hk_toggle_overlay();
+            fprintf(stderr, "[keys] overlay %s (F10)\n", hk_overlay_on() ? "on" : "off");
+            return 0;
+        }
+        if (wp == 'G' && (GetKeyState(VK_CONTROL) & 0x8000)) {
+            hk_toggle_grab();
+            if (!hk_grab_on() && g_clipped) ClipCursor(NULL), g_clipped = 0;
+            fprintf(stderr, "[keys] mouse grab %s (Ctrl+G)\n", hk_grab_on() ? "on" : "off");
+            return 0;
+        }
+        break;
+    }
     case WM_WINDOWPOSCHANGING:       /* not the game's: it pins the client area to (0,0) */
         return DefWindowProcA(w, m, wp, lp);
     case WM_SETCURSOR:               /* the game hides it everywhere; the frame keeps its arrows */
@@ -177,7 +222,7 @@ static void window_update(void) {
                     g_place.bottom - g_place.top, g_place.left, g_place.top);
         g_placed = 1, g_replace = 0;
     }
-    if (GetForegroundWindow() == g_hwnd && !IsIconic(g_hwnd)) {
+    if (hk_grab_on() && GetForegroundWindow() == g_hwnd && !IsIconic(g_hwnd)) {
         RECT rc;
         GetClientRect(g_hwnd, &rc);
         MapWindowPoints(g_hwnd, NULL, (POINT *)&rc, 2);
@@ -212,6 +257,27 @@ static IDirectDrawSurfaceVtbl g_surf1;        /* the originals */
 static IDirectDrawSurface *g_front1, *g_back1;
 static IDirectDrawPalette *g_pal1;            /* what the game set on either */
 
+/* The overlay (F10): drawn into the DIB, which is built fresh for each frame, so
+ * nothing is left behind. */
+typedef struct { uint32_t *px; DWORD w, h; uint32_t colour; } dib_draw_t;
+
+static void dib_plot(void *c, int x, int y) {
+    dib_draw_t *d = c;
+    if (x >= 0 && y >= 0 && (DWORD)x < d->w && (DWORD)y < d->h) d->px[(size_t)y * d->w + x] = d->colour;
+}
+
+static void draw_overlay(void) {
+    uint32_t *px = (uint32_t *)g_dib_bits;
+    for (int y = HK_BOX_Y; y < HK_BOX_Y + HK_BOX_H && (DWORD)y < g_dib_h; y++)
+        for (int x = HK_BOX_X; x < HK_BOX_X + HK_BOX_W && (DWORD)x < g_dib_w; x++)
+            px[(size_t)y * g_dib_w + x] = 0;
+    char lines[HK_OVERLAY_LINES][24];
+    int n = hk_overlay_lines(lines, g_borderless);
+    dib_draw_t d = { px, g_dib_w, g_dib_h, 0x00FFFFFFu };
+    for (int i = 0; i < n; i++)
+        hk_text(lines[i], HK_BOX_X + 4, HK_BOX_Y + 4 + i * HK_LINE_H(HK_OVERLAY_SCALE), HK_OVERLAY_SCALE, dib_plot, &d);
+}
+
 static void present1(IDirectDrawSurface *src) {
     DDSURFACEDESC d = { sizeof d };
     if (FAILED(g_surf1.Lock(src, NULL, &d, DDLOCK_WAIT | DDLOCK_READONLY, NULL))) return;
@@ -234,6 +300,8 @@ static void present1(IDirectDrawSurface *src) {
         BitBlt(g_dib_dc, 0, 0, d.dwWidth, d.dwHeight, sdc, 0, 0, SRCCOPY);
         g_surf1.ReleaseDC(src, sdc);
     }
+    hk_fps_frame(GetTickCount());
+    if (hk_overlay_on()) draw_overlay();
     LONG n = InterlockedIncrement(&g_frames);
     if (n == 1 || n % 3600 == 0) fprintf(stderr, "[ddraw] frame %ld presented in the window\n", n);
     window_update();

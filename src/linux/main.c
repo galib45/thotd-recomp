@@ -31,6 +31,7 @@
 #include "cdmusic.h"
 
 extern const uint32_t recomp_entry_va;   /* the lifted image's entry point (generated: run_lift.py) */
+void hk_linux_install(void);              /* hotkeys.c: F11, F10 and Ctrl+G */
 
 /* The CD music host (music.c). Its mciSendStringA shim is in music_shims. */
 const cdmusic_host_t *linux_music_host(void);
@@ -117,6 +118,7 @@ int main(int argc, char **argv) {
     /* The display. Without this no SDL window is ever created: the guest's
      * CreateWindowEx and DirectDraw calls all succeed, but nothing shows the
      * primary surface (screen.c is the presenter and the pump hook). */
+    hk_linux_install();   /* F11, F10 and Ctrl+G (src/linux/hotkeys.c), before the window */
     if (hle_screen_open("The House of the Dead", 0, 0) != 0)
         fprintf(stderr, "[host] hle_screen_open failed: no display\n");
 
