@@ -20,7 +20,9 @@ This repository contains no game files. You need your own legally obtained copy.
 
 ## Setup
 
-1. Clone this repository and the pinned `pcrecomp` runtime next to it:
+The steps run in this order, because each one needs the output of the one before:
+
+1. **Clone this repository and the pinned `pcrecomp` runtime next to it:**
 
    ```sh
    git clone https://github.com/galib45/thotd-recomp
@@ -28,25 +30,41 @@ This repository contains no game files. You need your own legally obtained copy.
    git clone https://github.com/sp00nznet/pcrecomp
    ```
 
-2. Make the patched executable, in `work/` where the lifter reads it. The game
-   quits unless it runs from a CD; the patch makes it accept a hard disk. This
-   repository includes neither the game nor the patched executable. The
-   patcher finds the CD check in the file, so it works on any build of
-   `THOTD.EXE` (the disc's or the 1998 release's), and refuses, writing
-   nothing, if it does not find the check it knows:
+2. **Build the launcher only.** It needs no generated code, so you can build it
+   before the lift:
 
    ```sh
-   uv run python tools/patch_nocd.py /path/to/THOTD.EXE        # writes work/thotd_nocd.exe
-   uv run python tools/patch_nocd.py --check /path/to/THOTD.EXE   # report only
+   CC=clang cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+   cmake --build build --target thotd_launcher
+   ```
+
+3. **Extract the game from your disc image.** The launcher writes `THOTD.EXE`
+   (as `game/thotd.exe`) into `game/`, and the CD audio into `game/Music/`. Use
+   `--game game` so the files land in the project's `game/` folder, where the
+   patch step and the game's data look for them. See the launcher section below.
+
+   ```sh
+   ./build/thotd_launcher "/path/to/HOTD.cue" --game game
+   ```
+
+4. **Patch the extracted exe.** The game quits unless it runs from a CD; the
+   patch makes it accept a hard disk. The patched copy goes to `work/`, where the
+   lifter reads it. The patcher finds the CD check in the file, so it works on
+   any build of `THOTD.EXE`, and refuses, writing nothing, if it does not find
+   the check it knows:
+
+   ```sh
+   uv run python tools/patch_nocd.py game/thotd.exe            # writes work/thotd_nocd.exe
+   uv run python tools/patch_nocd.py --check game/thotd.exe    # report only
    ```
 
    The generated code is for the one build of the exe it was lifted from; the
    game runs it with the resources of the exe in `game/`, whichever build
-   that is, but the closer the builds, the better it works. Lift from the same
-   `THOTD.EXE` that `game/` holds.
+   that is, but the closer the builds, the better it works. So lift from the
+   `game/thotd.exe` you just extracted.
 
-3. Generate the C code from it (about 2–3 minutes; the first run also builds a
-   function catalogue, about 75 seconds more):
+5. **Generate the C code from the patched exe** (about 2–3 minutes; the first run
+   also builds a function catalogue, about 75 seconds more):
 
    ```sh
    uv run python scan_missing.py      # finds the code addresses only pointers refer to: writes seeds.py
@@ -57,29 +75,39 @@ This repository contains no game files. You need your own legally obtained copy.
    the file has an entry there, so the pointers to code are told from numbers
    that merely look like addresses. It only needs `work/thotd_nocd.exe`.
 
-   This writes `src/recomp/gen/`, which is ignored by git and regenerated on
-   demand. The lifter only lifts: it patches nothing, and stops with a message
-   if `work/thotd_nocd.exe` is missing. It finds the data tables Watcom keeps
-   in the code section from the file's relocations (`tools/exe_tools.py`) and
-   leaves them out; nothing in it is tied to one build's addresses.
-   `work/` is not committed.
+   The lift writes `src/recomp/gen/`, which is ignored by git and regenerated on
+   demand. It needs only `work/thotd_nocd.exe` (step 4), and stops with a message
+   if that is missing. It patches nothing. It finds the
+   data tables Watcom keeps in the code section from the file's relocations
+   (`tools/exe_tools.py`) and leaves them out; nothing in it is tied to one build's
+   addresses. `work/` is not committed.
 
-4. The game's data: the setup launcher (below) makes `game/` from your disc
-   image. `game/` is not committed either.
+6. **Build the game:**
+
+   ```sh
+   cmake --build build -j"$(nproc)"
+   ```
+
+   Then run it as described under **Run** below.
 
 ## Set up the game folder from the disc (launcher)
 
 The game needs its files in `game/`. The launcher makes that folder from the
 PC CD image: the `.cue` sheet and its `.bin`, which must sit where the `.cue`
-names it.
+names it. Setup step 3 is this section's command with `--game game`.
 
 ```sh
-./build/thotd_launcher "/path/to/HOTD.cue"                  # Linux
-build\Release\thotd_launcher.exe "C:\path\to\HOTD.cue"      # Windows
+./build/thotd_launcher "/path/to/HOTD.cue" --game game      # Linux, from the project root
+build\Release\thotd_launcher.exe "C:\path\to\HOTD.cue" --game game      # Windows
 ```
 
-It writes the disc's files (lowercase names) into `game/` beside the launcher,
-and the CD audio as `game/Music/Track02.wav` .. `Track12.wav`. Options:
+Without `--game`, the launcher writes to `game\` beside its own program
+(`build/game/`), which the patch step does not read. So pass `--game game` from
+the project root when you set up for lifting.
+
+It writes the disc's files (lowercase names) into the game folder, including
+`thotd.exe` and `gamebios.dll`, and the CD audio as `Music/Track02.wav` ..
+`Track12.wav`. Options:
 `--game <folder>` (another place), `--force` (replace files already there),
 `--no-music`. A file already in the game folder is kept, so running it again is
 safe. The launcher only reads the disc and writes into the game folder.
@@ -116,15 +144,23 @@ Linux host; it picks by platform.
 
 Needs: Visual Studio 2022 with the C++ x86 tools, CMake, [uv](https://docs.astral.sh/uv/),
 and the `pcrecomp` checkout next to the project (`git clone https://github.com/sp00nznet/pcrecomp`).
-Put the patched exe in `work\` (step 2 of the Setup), then lift and build. The
-game's files come from the disc image, with the launcher (below).
+The Setup steps apply here too, with the Windows paths. Extract the game with the
+launcher, patch `game\thotd.exe` into `work\`, then lift and build. The launcher
+must be built first, as in Setup step 2:
 
 ```bat
-uv run python run_lift.py
 cmake -S . -B build-win -G "Visual Studio 17 2022" -A Win32
+cmake --build build-win --config Release --target thotd_launcher
+build-win\Release\thotd_launcher.exe "C:\path\to\HOTD.cue" --game game
+uv run python tools\patch_nocd.py game\thotd.exe
+uv run python scan_missing.py
+uv run python run_lift.py
 cmake --build build-win --config Release --parallel 4
 build-win\Release\thotd_recomp.exe
 ```
+
+The launcher's `Release\` output path is set by the Visual Studio generator; if
+the `--target` build puts it somewhere else, use that path.
 
 Run it from the project root (or from anywhere, with `game\` beside the exe).
 

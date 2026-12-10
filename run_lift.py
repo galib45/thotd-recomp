@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Lift The House of the Dead (1998) into C for the thotd_recomp host.
 
-    work/thotd_nocd.exe   -> src/recomp/gen/   (the CD-patched exe, README step 2-3)
-    work/gamebios.dll     -> src/recomp/gen/gamebios/   (rebased to 0x02000000)
+    work/thotd_nocd.exe   -> src/recomp/gen/   (the CD-patched exe, README step 4-5)
 
 Run from anywhere:  uv run python run_lift.py
 
@@ -84,17 +83,11 @@ def _patched_lift_function_linear(lifter, name, insns, leaders, addr, **kw):
 drive32.lift_function_linear = _patched_lift_function_linear
 
 # The executable to lift: the game with its CD check already patched (README,
-# "How to patch"), placed in work\ by hand. The lifter only lifts; it patches nothing.
+# Setup step 4, tools/patch_nocd.py). The lifter only lifts; it patches nothing.
 EXE = os.path.join(ROOT, "work", "thotd_nocd.exe")
-DLL_SRC = os.path.join(ROOT, "game", "gamebios.dll")
-DLL = os.path.join(ROOT, "work", "gamebios.dll")       # rebased copy
-DLL_BASE = 0x02000000        # exe occupies 0x00400000-0x013F0000
 WORK = os.path.join(ROOT, "work")
 GEN = os.path.join(ROOT, "src", "recomp", "gen")
 SPLIT = 400                  # functions per generated C file
-
-
-DLL_SEEDS = ()               # gamebios.dll has no extra seeds yet
 
 # ---------------------------------------------------------------------------
 # Data in the code section. Watcom keeps tables in its code section, and the
@@ -239,10 +232,11 @@ def main():
     os.makedirs(WORK, exist_ok=True)
     snap = snapshot_gen(GEN) if os.path.isdir(GEN) else {}
     if not os.path.isfile(EXE):
-        sys.exit(f"{EXE} is missing: put the CD-patched game executable there first (README, Build)")
+        sys.exit(f"{EXE} is missing: run tools/patch_nocd.py on game/thotd.exe first (README, Setup step 4)")
 
-    # gamebios.dll is not lifted: its four imports are host shims
-    # (src/gamebios_shim.c), so the build needs no DLL and no rebased copy.
+    # gamebios.dll is not lifted or needed: its four imports are host shims
+    # (src/linux/gamebios.c, src/windows/gamebios.c). Remove the output of older
+    # lifts that did include it, so the build does not compile stale files.
     gb_gen = os.path.join(GEN, "gamebios")
     if os.path.isdir(gb_gen):
         import shutil
