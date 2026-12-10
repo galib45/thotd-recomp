@@ -16,7 +16,7 @@ void thotd_trace_resume(uint32_t resume, uint32_t func);
 void thotd_trace_install(void);
 
 /* The host longjmp for the Watcom runtime (T4, watcom_setjmp.c). Reached as
- * a plain C call from the dispatch override of sub_00579783. */
+ * a plain C call from the lifted longjmp's replaced body (run_lift.py). */
 void thotd_watcom_longjmp(void);
 
 #endif

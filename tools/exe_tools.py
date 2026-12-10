@@ -240,6 +240,37 @@ def find_data_in_code(pe):
     return merged
 
 
+# The Watcom runtime's own setjmp/longjmp, linked into the exe (no import).
+# setjmp: mov [eax],ebx; mov [eax+4],ecx; mov [eax+8],edx; mov [eax+0Ch],esi;
+#         mov [eax+10h],edi; mov [eax+14h],ebp; pop [eax+18h]; mov [eax+1Ch],esp
+# longjmp: push edx; push eax; mov ebp,esp; push eax; mov eax,[eax+2Ch];
+#          cmp eax,fs:[0]
+WATCOM_SETJMP_SIG = bytes.fromhex("8918 894804 895008 89700c 897810 896814 8f4018 89601c")
+WATCOM_LONGJMP_SIG = bytes.fromhex("52 50 89e5 50 8b402c 643b0500000000")
+
+
+def _find_unique(pe, sig, what):
+    hits = []
+    for s in code_sections(pe):
+        raw = s.get_data()[:s.SizeOfRawData]
+        at = raw.find(sig)
+        while at >= 0:
+            hits.append(_va(pe, s, at))
+            at = raw.find(sig, at + 1)
+    if len(hits) != 1:
+        raise ValueError(f"Watcom {what}: expected one match of its code, found {len(hits)}"
+                         + (" at " + ", ".join(f"0x{h:08X}" for h in hits) if hits else ""))
+    return hits[0]
+
+
+def find_watcom_setjmp(pe):
+    """(setjmp VA, longjmp VA) of the statically linked Watcom runtime pair.
+    Raises if either is missing or ambiguous: the lift must not go on without
+    them (longjmp would lift as a plain return and crash the scheduler)."""
+    return (_find_unique(pe, WATCOM_SETJMP_SIG, "setjmp"),
+            _find_unique(pe, WATCOM_LONGJMP_SIG, "longjmp"))
+
+
 def pe_stamp(pe):
     """The PE TimeDateStamp: which build of the executable this is."""
     return pe.FILE_HEADER.TimeDateStamp

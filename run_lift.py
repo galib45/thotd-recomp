@@ -30,8 +30,11 @@ from seeds import EXE_SEEDS  # noqa: E402
 # ---------------------------------------------------------------------------
 # Watcom setjmp/longjmp (IMPLEMENTATION_PLAN.md T3/T4).
 #
-# The exe's Watcom C runtime statically links its own __setjmp (0x00579744)
-# and __longjmp (0x00579783); drive32 only recognises setjmp reached through
+# The exe's Watcom C runtime statically links its own __setjmp and __longjmp
+# (0x005796F4 / 0x00579733 in the disc build, 0x00579744 / 0x00579783 in the
+# 1998 retail build). Their addresses are found from the image's code
+# (exe_tools.find_watcom_setjmp) in main(), so any build works and a build
+# without them fails the lift loudly. drive32 only recognises setjmp reached through
 # the IAT (drive32.py:136), so neither call site got a landing pad and the
 # longjmp lifted as a plain C `ret` that cannot resume mid-function. Two
 # changes, both from outside pcrecomp/ (pinned checkout; the monkeypatch
@@ -52,21 +55,26 @@ from seeds import EXE_SEEDS  # noqa: E402
 # (drive32.py:183 calls it unqualified), so rebinding the attribute here
 # takes effect for every lift.
 # ---------------------------------------------------------------------------
-WATCOM_SETJMP = 0x00579744
-WATCOM_LONGJMP = 0x00579783
+WATCOM_SETJMP = None         # set by main() from the image
+WATCOM_LONGJMP = None
+WATCOM_PADS = []             # (function, resume VA) of every landing pad made
+WATCOM_SHIMMED = []          # functions replaced by the longjmp shim
 _orig_lift_function_linear = drive32.lift_function_linear
 
 
 def _patched_lift_function_linear(lifter, name, insns, leaders, addr, **kw):
-    if addr == WATCOM_LONGJMP:
+    if WATCOM_LONGJMP is not None and addr == WATCOM_LONGJMP:
         # Reached only by tail `jmp` (never `call`ed): no return address to
         # honour; the host shim reads eax/edx from the globals.
+        WATCOM_SHIMMED.append(addr)
         return ('void %s(void) { thotd_watcom_longjmp(); }\n' % name)
     sj = [i.address + i.size for i in insns
-          if i.mnemonic == 'call' and i.operands
+          if WATCOM_SETJMP is not None
+          and i.mnemonic == 'call' and i.operands
           and i.operands[0].type == 2  # capstone X86_OP_IMM
           and (i.operands[0].imm & 0xFFFFFFFF) == WATCOM_SETJMP]
     if sj:
+        WATCOM_PADS.extend((addr, r) for r in sj)
         kw['eh_resume'] = sorted(set(kw.get('eh_resume') or ()) | set(sj))
         if kw.get('eh_off') is None:
             kw['eh_off'] = 1
@@ -173,9 +181,9 @@ def write_merged(out_dir, entries, entry_va):
     with open(os.path.join(out_dir, "recomp_funcs.h"), "w", newline="\n") as f:
         f.write("/* Auto-generated function declarations - DO NOT EDIT */\n")
         f.write("#pragma once\n\n#include <stdint.h>\n\n")
-        # sub_00579783's body calls the host's Watcom longjmp shim
-        # (src/watcom_setjmp.c); declare it for the generated file.
-        f.write("void thotd_watcom_longjmp(void);  /* src/watcom_setjmp.c */\n\n")
+        # The Watcom longjmp's body calls the host's shim
+        # (src/common/watcom_setjmp.c); declare it for the generated file.
+        f.write("void thotd_watcom_longjmp(void);  /* src/common/watcom_setjmp.c */\n\n")
         f.write(f"/* {len(entries)} recompiled functions */\n\n")
         # the lifted image's entry point: the host starts the game here, whichever exe it loaded for resources
         f.write("extern const uint32_t recomp_entry_va;\n\n")
@@ -248,13 +256,29 @@ def main():
         catalog(image, seeds, cat)
         log(f"[*] {name}: {len(seeds)} extra seeds")
         fixed = os.path.join(WORK, f"{name}.lift.functions.json")
-        data_ranges = exe_tools.find_data_in_code(exe_tools.load(image))
+        pe = exe_tools.load(image)
+        global WATCOM_SETJMP, WATCOM_LONGJMP
+        try:
+            WATCOM_SETJMP, WATCOM_LONGJMP = exe_tools.find_watcom_setjmp(pe)
+        except ValueError as e:
+            sys.exit(f"{image}: {e}")
+        log(f"[*] watcom: setjmp 0x{WATCOM_SETJMP:08X}, longjmp 0x{WATCOM_LONGJMP:08X}")
+        data_ranges = exe_tools.find_data_in_code(pe)
         for lo, hi, stride, n in data_ranges:
             log(f"[*] data in the code section: 0x{lo:08X}-0x{hi:08X} ({n} records of {stride} bytes): not lifted")
         seeds = lift_catalog(cat, fixed, seeds, data_ranges)
         _, found = lift_image(image, fixed, out_dir, seeds=list(seeds),
                               split=SPLIT, log=log)
         entries += found
+
+    # Without these the longjmp lifts as a plain return into the host's call
+    # chain and the task scheduler (sub_0043E304) walks a null list: fail here.
+    pads = sorted(set(WATCOM_PADS))
+    log(f"[*] watcom: {len(pads)} setjmp landing pad(s): "
+        + ", ".join(f"sub_{f:08X}@0x{r:08X}" for f, r in pads))
+    if not pads or not WATCOM_SHIMMED:
+        sys.exit("watcom setjmp/longjmp hooks did not apply "
+                 f"(pads {len(pads)}, longjmp shim {len(WATCOM_SHIMMED)}): refusing to write a lift that crashes")
 
     entries.sort()
     info = analyze_pe(EXE)

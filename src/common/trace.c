@@ -2,10 +2,10 @@
  * trace.c - host-side setjmp/longjmp trace for the Watcom runtime pair
  * (IMPLEMENTATION_PLAN.md T1). Gated by THOTD_TRACE_SJ; zero cost when unset.
  *
- * The two stubs are ordinary lifted C functions (sub_00579744 = __setjmp,
- * sub_00579783 = __longjmp), so the trace hooks are installed at dispatch
- * time by wrapping those two symbols (see thotd_trace_install below and the
- * override in run_lift.py). Guest memory is read with MEM32, never written.
+ * The two stubs are found by run_lift.py from the image (exe_tools
+ * find_watcom_setjmp; disc build: setjmp 0x005796F4, longjmp 0x00579733).
+ * The longjmp's body is replaced by thotd_watcom_longjmp, which calls the
+ * trace hooks below. Guest memory is read with MEM32, never written.
  */
 #define _GNU_SOURCE
 #include <stdint.h>
@@ -39,8 +39,8 @@ void thotd_trace_resume(uint32_t resume, uint32_t func) {
     fprintf(stderr, "[sj] resume at 0x%08X in sub_%08X\n", resume, func);
 }
 
-/* The setjmp half needs no install hook. sub_00579744 is reached only by a
- * direct `call 0x579744`, which the lifter emits as RECOMP_CALL - a plain C
+/* The setjmp half needs no install hook. The setjmp is reached only by a
+ * direct `call`, which the lifter emits as RECOMP_CALL - a plain C
  * call that never consults the dispatch table - so wrapping its dispatch entry
  * could not intercept it. (An earlier version wrote a wrapper over that entry
  * here; recomp_dispatch_table is `const` and lives in .rodata, so the write

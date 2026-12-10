@@ -6,7 +6,31 @@
 
 ---
 
-## 1. Summary
+## 0. Resolution (2026-12-10)
+
+**Fixed.** `tools/exe_tools.py` gained `find_watcom_setjmp(pe)` (byte-signature
+search, must match exactly once); `run_lift.py` uses it instead of hardcoded
+addresses, logs the result and **fails the lift** if no landing pad or longjmp
+shim was produced. `src/common/watcom_setjmp.c` now also puts the guest's
+`fs:[0]` back to the setjmp's saved SEH head when it changed (what the skipped
+`RtlUnwind` leaves behind). No `pcrecomp/` edits.
+
+- Detection: disc build `0x005796F4`/`0x00579733`, 1998 build `0x00579744`/`0x00579783`.
+- Lift: same 10,839 entries; 2 landing pads (`sub_0043E304@0x0043E367`,
+  `sub_00563440@0x005635CB`); `sub_00579733` is the shim; 4 generated files changed.
+- Windows Debug: runs 60 s+ (was ~6 s), ~3,500 longjmp→resume cycles all at
+  `0x0043E367`, guest esp stable (no leak), the throw path
+  (`sub_0043E5F0`/`sub_0043E628`) resumes too, no unresolved ICALL/ITAIL,
+  attract demo renders, music cues `12` then `3 to 4` are issued.
+- Linux (WSLg): rebuilt and ran 40 s to the timeout with the same resume path
+  and music cues.
+
+Remaining from §6: the `-cd_nocheck`-without-patch test, duplicated rasteriser
+bodies, committing, by-ear audio confirmation, interactive play-testing.
+
+---
+
+## 1. Summary (before the fix)
 
 The Windows port builds, boots the lifted disc build, runs windowed with real
 DirectDraw, plays the game's own CD-audio commands, and gets past the CD check
@@ -280,14 +304,14 @@ Confirm the same resume path fires and CD music is audible.
 
 ## 5. Verification checklist
 
-- [ ] Lift log names the correct setjmp/longjmp addresses and landing-pad count.
-- [ ] Generated code contains `RECOMP_EH_FRAME` in `sub_0043E304`.
-- [ ] `sub_00579733` dispatches to `thotd_watcom_longjmp`.
-- [ ] Windows Debug survives >60 s idle and >60 s with input.
-- [ ] `THOTD_TRACE_SJ=1` shows longjmp → resume `0x0043E367`.
-- [ ] No new unresolved `ICALL`/`ITAIL` in the log.
-- [ ] Windowed rendering and CD audio still work.
-- [ ] Linux build reaches the same point under WSLg.
+- [x] Lift log names the correct setjmp/longjmp addresses and landing-pad count.
+- [x] Generated code contains `RECOMP_EH_FRAME` in `sub_0043E304`.
+- [x] `sub_00579733` dispatches to `thotd_watcom_longjmp`.
+- [x] Windows Debug survives >60 s idle. (With input: not yet tested.)
+- [x] `THOTD_TRACE_SJ=1` shows longjmp → resume `0x0043E367`.
+- [x] No new unresolved `ICALL`/`ITAIL` in the log.
+- [x] Windowed rendering works; CD audio commands are issued (by-ear check pending).
+- [x] Linux build reaches the same point under WSLg.
 - [ ] `-cd_nocheck` test without the exe patch decides the fate of `patch_nocd.py`.
 
 ---
