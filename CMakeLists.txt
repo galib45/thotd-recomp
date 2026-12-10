@@ -1,35 +1,89 @@
 # =============================================================================
-# thotd_recomp - House of the Dead (1998) static recompilation.
+# thotd - The House of the Dead (1998): the launcher and the static recompilation.
 #
-# One build for both hosts, chosen by the platform:
+# One build folder for both, Ninja on Windows and Linux:
 #
-#   Windows (MSVC, 32-bit): the lifted game on pcrecomp's native32 host. Its Win32
-#     calls go to the real Windows. Sources: src/windows/, src/common/,
-#     pcrecomp's native32 and recomp32 runtime.
-#       cmake -S . -B build-win -G "Visual Studio 17 2022" -A Win32
-#       cmake --build build-win --config Release
+#   cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+#   cmake --build build                          # the launcher (the default target)
+#   ./build/thotd_launcher                       # Windows: build\thotd_launcher.exe
+#   cmake --build build --target thotd_recomp    # the game's recompiled build (the launcher does this too)
 #
-#   Linux (gcc or clang, 64-bit): the lifted game on pcrecomp's win32hle (Win32 on
-#     libc, POSIX and SDL2). Sources: src/linux/, src/common/, pcrecomp's win32hle.
-#       cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-#       cmake --build build
+# The launcher runs the recompile steps (extract, patch, lift, build) itself.
 #
-# Both need the generated code first (uv run python run_lift.py; README) and the game files
-# in game/ (the launcher makes it from the disc). The lift reads work/thotd_nocd.exe; the guest image keeps its VAs
-# at 0x00400000.
+# Dependencies are git submodules (run `git submodule update --init --recursive`):
+#   third_party/pcrecomp/  the recompiler runtime and lifter (sp00nznet/pcrecomp)
+#   third_party/CUI  the launcher's window (yappologistic/CUI)
+# Update both to their newest commits with: cmake --build build --target update_deps
+#
+# Windows: the game is 32-bit, so build from an "x86 Native Tools Command Prompt for VS".
+# Linux: the launcher needs libdbus-1 and the X11 headers; thotd_recomp also needs SDL2
+# and SDL2_ttf (without them only the launcher is configured).
 # =============================================================================
 
 cmake_minimum_required(VERSION 3.20)
 
-project(thotd_recomp VERSION 0.1.0 LANGUAGES C)
+project(thotd VERSION 0.1.0 LANGUAGES C)
 
 set(CMAKE_C_STANDARD 17)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)   # build/compile_commands.json, for clangd (see .clangd)
 
-set(PCRECOMP "${CMAKE_SOURCE_DIR}/pcrecomp" CACHE PATH "pcrecomp checkout")
+get_filename_component(THOTD_ROOT_DIR "${CMAKE_SOURCE_DIR}" ABSOLUTE)
+file(TO_CMAKE_PATH "${THOTD_ROOT_DIR}" THOTD_ROOT_DIR)
+
+set(PCRECOMP "${CMAKE_SOURCE_DIR}/third_party/pcrecomp")   # a plain variable: a cached old path would win over this line
 set(RECOMP32 "${PCRECOMP}/runtime/recomp32")
 
-# Shared by both hosts: the trace, the Watcom setjmp shim, the game's file
-# helpers and the gamebios logic (src/common/).
+# -----------------------------------------------------------------------------
+# Submodules: say so early and clearly if they are missing.
+# -----------------------------------------------------------------------------
+if(NOT EXISTS "${CMAKE_SOURCE_DIR}/third_party/CUI/CMakeLists.txt")
+    message(FATAL_ERROR "third_party/CUI is empty: run  git submodule update --init --recursive")
+endif()
+
+# -----------------------------------------------------------------------------
+# The launcher (default target). CUI is its window; see third_party/CUI.
+# -----------------------------------------------------------------------------
+set(CUI_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(CUI_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+add_subdirectory(third_party/CUI)
+
+find_package(Threads REQUIRED)
+
+add_executable(thotd_launcher
+    src/launcher/main.c           # the window
+    src/launcher/pipeline.c       # the recompile steps and the game launch, on a worker thread
+    src/launcher/disc.c           # the disc image reader (also used by the steps)
+)
+target_include_directories(thotd_launcher PRIVATE src/launcher)
+target_compile_definitions(thotd_launcher PRIVATE THOTD_ROOT="${THOTD_ROOT_DIR}")
+target_link_libraries(thotd_launcher PRIVATE cui::cui Threads::Threads)
+cui_app_target(thotd_launcher)   # Windows: no console window
+
+if(UNIX AND NOT APPLE)
+    # The desktop's file chooser and colour scheme, through xdg-desktop-portal (D-Bus).
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(DBUS REQUIRED IMPORTED_TARGET dbus-1)
+    target_sources(thotd_launcher PRIVATE src/launcher/portal.c)
+    target_link_libraries(thotd_launcher PRIVATE PkgConfig::DBUS)
+    target_compile_definitions(thotd_launcher PRIVATE THOTD_PORTAL=1)
+endif()
+
+# Target to refresh both submodules to their newest commits (explicit, never automatic).
+add_custom_target(update_deps
+    COMMAND git -C "${CMAKE_SOURCE_DIR}" submodule update --init --remote --recursive
+    COMMENT "Updating pcrecomp and CUI to their newest commits"
+    VERBATIM)
+
+# -----------------------------------------------------------------------------
+# The recompiled game (--target thotd_recomp). Not built by default: it needs the
+# generated code (the lift) and the game files. Needs pcrecomp.
+# -----------------------------------------------------------------------------
+if(NOT EXISTS "${PCRECOMP}/cmake/pcrecomp_gen.cmake")
+    message(STATUS "pcrecomp is empty: thotd_recomp is not configured (run  git submodule update --init --recursive)")
+    return()
+endif()
+
 set(COMMON_SOURCES
     src/common/trace.c
     src/common/watcom_setjmp.c
@@ -38,27 +92,15 @@ set(COMMON_SOURCES
     src/common/cdmusic.c         # the CD music: the game's MCI command strings, from Music\TrackNN.wav
 )
 
-# -----------------------------------------------------------------------------
-# The launcher (src/launcher): sets up game\ from a PC CD image (.cue + .bin).
-# Plain C with no libraries, built on both platforms. Its disc reader (disc.c)
-# is what a GUI will call too.
-# -----------------------------------------------------------------------------
-add_executable(thotd_launcher src/launcher/main.c src/launcher/disc.c)
-target_include_directories(thotd_launcher PRIVATE src/launcher)
-
-# -----------------------------------------------------------------------------
-# Windows: native32
-# -----------------------------------------------------------------------------
 if(WIN32)
     if(CMAKE_CL_64)
-        message(FATAL_ERROR "The Windows build is 32-bit: use -A Win32")
+        message(FATAL_ERROR "The game is 32-bit: configure from an x86 Native Tools Command Prompt")
     endif()
 
     set(NATIVE32 "${PCRECOMP}/runtime/native32")
-
     set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded")   # /MT: static CRT, as pcrecomp's probes
 
-    add_executable(thotd_recomp
+    add_executable(thotd_recomp EXCLUDE_FROM_ALL
         src/windows/main.c           # boot: find the exe, native32 map / bind / run
         src/windows/gamebios.c       # gamebios.dll's four imports as native32 shims
         src/windows/display.c        # the desktop's display mode, put back on exit
@@ -98,15 +140,20 @@ if(WIN32)
     target_compile_options(thotd_recomp PRIVATE /Zi)
     target_link_options(thotd_recomp PRIVATE /DEBUG)
 
-# -----------------------------------------------------------------------------
-# Linux: win32hle
-# -----------------------------------------------------------------------------
 else()
+    find_package(PkgConfig QUIET)
+    pkg_check_modules(SDL2 sdl2)
+    pkg_check_modules(SDL2_TTF SDL2_ttf)
+    if(NOT SDL2_FOUND OR NOT SDL2_TTF_FOUND)
+        message(STATUS "SDL2 and SDL2_ttf are needed for thotd_recomp: only the launcher is configured")
+        return()
+    endif()
+
     # win32hle: every .c under runtime/win32hle except the selftests, which bring their own main.
     file(GLOB HLE_SOURCES "${PCRECOMP}/runtime/win32hle/*.c")
     list(FILTER HLE_SOURCES EXCLUDE REGEX "_selftest\\.c$")
 
-    add_executable(thotd_recomp
+    add_executable(thotd_recomp EXCLUDE_FROM_ALL
         src/linux/main.c             # boot: win32hle map / bind / run
         src/linux/gamebios.c         # gamebios.dll's four imports as win32hle shims
         src/linux/eh_host.c          # landing-pad runtime (recomp_eh_push/pop/owner/resume)
@@ -120,20 +167,13 @@ else()
     target_include_directories(thotd_recomp PRIVATE
         ${RECOMP32}
         ${PCRECOMP}/runtime/win32hle
+        ${SDL2_INCLUDE_DIRS}
+        ${SDL2_TTF_INCLUDE_DIRS}
     )
-
-    find_package(PkgConfig REQUIRED)
-    pkg_check_modules(SDL2 REQUIRED sdl2)
-    pkg_check_modules(SDL2_TTF REQUIRED SDL2_ttf)
-
-    target_include_directories(thotd_recomp PRIVATE ${SDL2_INCLUDE_DIRS} ${SDL2_TTF_INCLUDE_DIRS})
     target_link_libraries(thotd_recomp PRIVATE ${SDL2_LIBRARIES} ${SDL2_TTF_LIBRARIES} pthread m)
 endif()
 
-# -----------------------------------------------------------------------------
-# Both: the lifted code (src/recomp/gen), compiled unoptimised, and the project's
-# own include folders. src/common/ holds the headers both hosts share.
-# -----------------------------------------------------------------------------
+# The lifted code (src/recomp/gen), compiled unoptimised, and the project's own include folders.
 include(${PCRECOMP}/cmake/pcrecomp_gen.cmake)
 pcrecomp_gen_sources(thotd_recomp)
 

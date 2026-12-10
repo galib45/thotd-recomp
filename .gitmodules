@@ -1,0 +1,8 @@
+[submodule "third_party/CUI"]
+	path = third_party/CUI
+	url = https://github.com/yappologistic/CUI.git
+	branch = master
+[submodule "third_party/pcrecomp"]
+	path = third_party/pcrecomp
+	url = https://github.com/sp00nznet/pcrecomp
+	branch = main

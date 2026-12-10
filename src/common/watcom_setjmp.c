@@ -11,7 +11,7 @@
  * chain instead of resuming after the setjmp, and the scheduler's handler
  * walk dereferenced a null list (AV at guest 0x43E37D).
  *
- * The fix, all outside pcrecomp/:
+ * The fix, all outside third_party/pcrecomp/:
  *   - run_lift.py finds both routines from the image's code
  *     (tools/exe_tools.py find_watcom_setjmp), gives every function that
  *     `call`s the setjmp a RECOMP_EH_FRAME landing pad at the instruction

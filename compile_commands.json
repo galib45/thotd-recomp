@@ -1,0 +1,386 @@
+[
+{
+  "directory": "/home/galib/recomp-builds/thotd-recomp/build-launcher",
+  "command": "/usr/bin/clang -DTHOTD_ROOT=\\\"/home/galib/recomp-builds/thotd-recomp\\\" -I/home/galib/recomp-builds/thotd-recomp/src/launcher -I/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/include -std=gnu99 -o CMakeFiles/thotd_launcher.dir/main.c.o -c /home/galib/recomp-builds/thotd-recomp/src/launcher/main.c",
+  "file": "/home/galib/recomp-builds/thotd-recomp/src/launcher/main.c",
+  "output": "CMakeFiles/thotd_launcher.dir/main.c.o"
+},
+{
+  "directory": "/home/galib/recomp-builds/thotd-recomp/build-launcher",
+  "command": "/usr/bin/clang -DTHOTD_ROOT=\\\"/home/galib/recomp-builds/thotd-recomp\\\" -I/home/galib/recomp-builds/thotd-recomp/src/launcher -I/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/include -std=gnu99 -o CMakeFiles/thotd_launcher.dir/pipeline.c.o -c /home/galib/recomp-builds/thotd-recomp/src/launcher/pipeline.c",
+  "file": "/home/galib/recomp-builds/thotd-recomp/src/launcher/pipeline.c",
+  "output": "CMakeFiles/thotd_launcher.dir/pipeline.c.o"
+},
+{
+  "directory": "/home/galib/recomp-builds/thotd-recomp/build-launcher",
+  "command": "/usr/bin/clang -DTHOTD_ROOT=\\\"/home/galib/recomp-builds/thotd-recomp\\\" -I/home/galib/recomp-builds/thotd-recomp/src/launcher -I/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/include -std=gnu99 -o CMakeFiles/thotd_launcher.dir/disc.c.o -c /home/galib/recomp-builds/thotd-recomp/src/launcher/disc.c",
+  "file": "/home/galib/recomp-builds/thotd-recomp/src/launcher/disc.c",
+  "output": "CMakeFiles/thotd_launcher.dir/disc.c.o"
+},
+{
+  "directory": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-build",
+  "command": "/usr/bin/clang  -I/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/include -std=gnu99 -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -o CMakeFiles/cui.dir/src/cui_core.c.o -c /home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_core.c",
+  "file": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_core.c",
+  "output": "_deps/cui-build/CMakeFiles/cui.dir/src/cui_core.c.o"
+},
+{
+  "directory": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-build",
+  "command": "/usr/bin/clang  -I/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/include -std=gnu99 -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -o CMakeFiles/cui.dir/src/cui_theme.c.o -c /home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_theme.c",
+  "file": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_theme.c",
+  "output": "_deps/cui-build/CMakeFiles/cui.dir/src/cui_theme.c.o"
+},
+{
+  "directory": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-build",
+  "command": "/usr/bin/clang  -I/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/include -std=gnu99 -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -o CMakeFiles/cui.dir/src/cui_draw.c.o -c /home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_draw.c",
+  "file": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_draw.c",
+  "output": "_deps/cui-build/CMakeFiles/cui.dir/src/cui_draw.c.o"
+},
+{
+  "directory": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-build",
+  "command": "/usr/bin/clang  -I/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/include -std=gnu99 -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -o CMakeFiles/cui.dir/src/cui_text.c.o -c /home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_text.c",
+  "file": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_text.c",
+  "output": "_deps/cui-build/CMakeFiles/cui.dir/src/cui_text.c.o"
+},
+{
+  "directory": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-build",
+  "command": "/usr/bin/clang  -I/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/include -std=gnu99 -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -o CMakeFiles/cui.dir/src/cui_layout.c.o -c /home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_layout.c",
+  "file": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_layout.c",
+  "output": "_deps/cui-build/CMakeFiles/cui.dir/src/cui_layout.c.o"
+},
+{
+  "directory": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-build",
+  "command": "/usr/bin/clang  -I/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/include -std=gnu99 -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -o CMakeFiles/cui.dir/src/cui_widgets.c.o -c /home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_widgets.c",
+  "file": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_widgets.c",
+  "output": "_deps/cui-build/CMakeFiles/cui.dir/src/cui_widgets.c.o"
+},
+{
+  "directory": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-build",
+  "command": "/usr/bin/clang  -I/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/include -std=gnu99 -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -o CMakeFiles/cui.dir/src/cui_controls.c.o -c /home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_controls.c",
+  "file": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_controls.c",
+  "output": "_deps/cui-build/CMakeFiles/cui.dir/src/cui_controls.c.o"
+},
+{
+  "directory": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-build",
+  "command": "/usr/bin/clang  -I/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/include -std=gnu99 -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -o CMakeFiles/cui.dir/src/cui_textedit.c.o -c /home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_textedit.c",
+  "file": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_textedit.c",
+  "output": "_deps/cui-build/CMakeFiles/cui.dir/src/cui_textedit.c.o"
+},
+{
+  "directory": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-build",
+  "command": "/usr/bin/clang  -I/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/include -std=gnu99 -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -o CMakeFiles/cui.dir/src/cui_overlay.c.o -c /home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_overlay.c",
+  "file": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_overlay.c",
+  "output": "_deps/cui-build/CMakeFiles/cui.dir/src/cui_overlay.c.o"
+},
+{
+  "directory": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-build",
+  "command": "/usr/bin/clang  -I/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/include -std=gnu99 -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -o CMakeFiles/cui.dir/src/cui_data.c.o -c /home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_data.c",
+  "file": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_data.c",
+  "output": "_deps/cui-build/CMakeFiles/cui.dir/src/cui_data.c.o"
+},
+{
+  "directory": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-build",
+  "command": "/usr/bin/clang  -I/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/include -std=gnu99 -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -o CMakeFiles/cui.dir/src/cui_charts.c.o -c /home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_charts.c",
+  "file": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_charts.c",
+  "output": "_deps/cui-build/CMakeFiles/cui.dir/src/cui_charts.c.o"
+},
+{
+  "directory": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-build",
+  "command": "/usr/bin/clang  -I/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/include -std=gnu99 -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -o CMakeFiles/cui.dir/src/cui_extras.c.o -c /home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_extras.c",
+  "file": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_extras.c",
+  "output": "_deps/cui-build/CMakeFiles/cui.dir/src/cui_extras.c.o"
+},
+{
+  "directory": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-build",
+  "command": "/usr/bin/clang  -I/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/include -std=gnu99 -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -o CMakeFiles/cui.dir/src/cui_actions.c.o -c /home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_actions.c",
+  "file": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_actions.c",
+  "output": "_deps/cui-build/CMakeFiles/cui.dir/src/cui_actions.c.o"
+},
+{
+  "directory": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-build",
+  "command": "/usr/bin/clang  -I/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/include -std=gnu99 -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -o CMakeFiles/cui.dir/src/cui_pickers.c.o -c /home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_pickers.c",
+  "file": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_pickers.c",
+  "output": "_deps/cui-build/CMakeFiles/cui.dir/src/cui_pickers.c.o"
+},
+{
+  "directory": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-build",
+  "command": "/usr/bin/clang  -I/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/include -std=gnu99 -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -o CMakeFiles/cui.dir/src/cui_disclosure.c.o -c /home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_disclosure.c",
+  "file": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_disclosure.c",
+  "output": "_deps/cui-build/CMakeFiles/cui.dir/src/cui_disclosure.c.o"
+},
+{
+  "directory": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-build",
+  "command": "/usr/bin/clang  -I/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/include -std=gnu99 -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -o CMakeFiles/cui.dir/src/cui_loading.c.o -c /home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_loading.c",
+  "file": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_loading.c",
+  "output": "_deps/cui-build/CMakeFiles/cui.dir/src/cui_loading.c.o"
+},
+{
+  "directory": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-build",
+  "command": "/usr/bin/clang  -I/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/include -std=gnu99 -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -o CMakeFiles/cui.dir/src/cui_grid.c.o -c /home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_grid.c",
+  "file": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_grid.c",
+  "output": "_deps/cui-build/CMakeFiles/cui.dir/src/cui_grid.c.o"
+},
+{
+  "directory": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-build",
+  "command": "/usr/bin/clang  -I/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/include -std=gnu99 -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -o CMakeFiles/cui.dir/src/cui_treetable.c.o -c /home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_treetable.c",
+  "file": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_treetable.c",
+  "output": "_deps/cui-build/CMakeFiles/cui.dir/src/cui_treetable.c.o"
+},
+{
+  "directory": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-build",
+  "command": "/usr/bin/clang  -I/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/include -std=gnu99 -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -o CMakeFiles/cui.dir/src/cui_code.c.o -c /home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_code.c",
+  "file": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_code.c",
+  "output": "_deps/cui-build/CMakeFiles/cui.dir/src/cui_code.c.o"
+},
+{
+  "directory": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-build",
+  "command": "/usr/bin/clang  -I/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/include -std=gnu99 -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -o CMakeFiles/cui.dir/src/cui_markdown.c.o -c /home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_markdown.c",
+  "file": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_markdown.c",
+  "output": "_deps/cui-build/CMakeFiles/cui.dir/src/cui_markdown.c.o"
+},
+{
+  "directory": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-build",
+  "command": "/usr/bin/clang  -I/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/include -std=gnu99 -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -o CMakeFiles/cui.dir/src/cui_editor.c.o -c /home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_editor.c",
+  "file": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_editor.c",
+  "output": "_deps/cui-build/CMakeFiles/cui.dir/src/cui_editor.c.o"
+},
+{
+  "directory": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-build",
+  "command": "/usr/bin/clang  -I/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/include -std=gnu99 -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -o CMakeFiles/cui.dir/src/cui_diff.c.o -c /home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_diff.c",
+  "file": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_diff.c",
+  "output": "_deps/cui-build/CMakeFiles/cui.dir/src/cui_diff.c.o"
+},
+{
+  "directory": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-build",
+  "command": "/usr/bin/clang  -I/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/include -std=gnu99 -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -o CMakeFiles/cui.dir/src/cui_tools.c.o -c /home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_tools.c",
+  "file": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_tools.c",
+  "output": "_deps/cui-build/CMakeFiles/cui.dir/src/cui_tools.c.o"
+},
+{
+  "directory": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-build",
+  "command": "/usr/bin/clang  -I/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/include -std=gnu99 -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -o CMakeFiles/cui.dir/src/cui_hex.c.o -c /home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_hex.c",
+  "file": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_hex.c",
+  "output": "_deps/cui-build/CMakeFiles/cui.dir/src/cui_hex.c.o"
+},
+{
+  "directory": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-build",
+  "command": "/usr/bin/clang  -I/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/include -std=gnu99 -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -o CMakeFiles/cui.dir/src/cui_social.c.o -c /home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_social.c",
+  "file": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_social.c",
+  "output": "_deps/cui-build/CMakeFiles/cui.dir/src/cui_social.c.o"
+},
+{
+  "directory": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-build",
+  "command": "/usr/bin/clang  -I/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/include -std=gnu99 -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -o CMakeFiles/cui.dir/src/cui_media.c.o -c /home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_media.c",
+  "file": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_media.c",
+  "output": "_deps/cui-build/CMakeFiles/cui.dir/src/cui_media.c.o"
+},
+{
+  "directory": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-build",
+  "command": "/usr/bin/clang  -I/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/include -std=gnu99 -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -o CMakeFiles/cui.dir/src/cui_planning.c.o -c /home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_planning.c",
+  "file": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_planning.c",
+  "output": "_deps/cui-build/CMakeFiles/cui.dir/src/cui_planning.c.o"
+},
+{
+  "directory": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-build",
+  "command": "/usr/bin/clang  -I/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/include -std=gnu99 -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -o CMakeFiles/cui.dir/src/cui_chrome.c.o -c /home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_chrome.c",
+  "file": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_chrome.c",
+  "output": "_deps/cui-build/CMakeFiles/cui.dir/src/cui_chrome.c.o"
+},
+{
+  "directory": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-build",
+  "command": "/usr/bin/clang  -I/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/include -std=gnu99 -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -o CMakeFiles/cui.dir/src/cui_dock.c.o -c /home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_dock.c",
+  "file": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_dock.c",
+  "output": "_deps/cui-build/CMakeFiles/cui.dir/src/cui_dock.c.o"
+},
+{
+  "directory": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-build",
+  "command": "/usr/bin/clang  -I/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/include -std=gnu99 -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -o CMakeFiles/cui.dir/src/cui_viz.c.o -c /home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_viz.c",
+  "file": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_viz.c",
+  "output": "_deps/cui-build/CMakeFiles/cui.dir/src/cui_viz.c.o"
+},
+{
+  "directory": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-build",
+  "command": "/usr/bin/clang  -I/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/include -std=gnu99 -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -o CMakeFiles/cui.dir/src/cui_motion.c.o -c /home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_motion.c",
+  "file": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_motion.c",
+  "output": "_deps/cui-build/CMakeFiles/cui.dir/src/cui_motion.c.o"
+},
+{
+  "directory": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-build",
+  "command": "/usr/bin/clang  -I/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/include -std=gnu99 -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -o CMakeFiles/cui.dir/src/cui_ai.c.o -c /home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_ai.c",
+  "file": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_ai.c",
+  "output": "_deps/cui-build/CMakeFiles/cui.dir/src/cui_ai.c.o"
+},
+{
+  "directory": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-build",
+  "command": "/usr/bin/clang  -I/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/include -std=gnu99 -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -o CMakeFiles/cui.dir/src/cui_voice.c.o -c /home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_voice.c",
+  "file": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_voice.c",
+  "output": "_deps/cui-build/CMakeFiles/cui.dir/src/cui_voice.c.o"
+},
+{
+  "directory": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-build",
+  "command": "/usr/bin/clang  -I/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/include -std=gnu99 -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -o CMakeFiles/cui.dir/src/cui_image.c.o -c /home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_image.c",
+  "file": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_image.c",
+  "output": "_deps/cui-build/CMakeFiles/cui.dir/src/cui_image.c.o"
+},
+{
+  "directory": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-build",
+  "command": "/usr/bin/clang  -I/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/include -std=gnu99 -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -o CMakeFiles/cui.dir/src/cui_nodes.c.o -c /home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_nodes.c",
+  "file": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_nodes.c",
+  "output": "_deps/cui-build/CMakeFiles/cui.dir/src/cui_nodes.c.o"
+},
+{
+  "directory": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-build",
+  "command": "/usr/bin/clang  -I/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/include -std=gnu99 -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -o CMakeFiles/cui.dir/src/cui_flame.c.o -c /home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_flame.c",
+  "file": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_flame.c",
+  "output": "_deps/cui-build/CMakeFiles/cui.dir/src/cui_flame.c.o"
+},
+{
+  "directory": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-build",
+  "command": "/usr/bin/clang  -I/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/include -std=gnu99 -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -o CMakeFiles/cui.dir/src/cui_curves.c.o -c /home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_curves.c",
+  "file": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_curves.c",
+  "output": "_deps/cui-build/CMakeFiles/cui.dir/src/cui_curves.c.o"
+},
+{
+  "directory": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-build",
+  "command": "/usr/bin/clang  -I/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/include -std=gnu99 -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -o CMakeFiles/cui.dir/src/cui_timeline.c.o -c /home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_timeline.c",
+  "file": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_timeline.c",
+  "output": "_deps/cui-build/CMakeFiles/cui.dir/src/cui_timeline.c.o"
+},
+{
+  "directory": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-build",
+  "command": "/usr/bin/clang  -I/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/include -std=gnu99 -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -o CMakeFiles/cui.dir/src/cui_dials.c.o -c /home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_dials.c",
+  "file": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_dials.c",
+  "output": "_deps/cui-build/CMakeFiles/cui.dir/src/cui_dials.c.o"
+},
+{
+  "directory": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-build",
+  "command": "/usr/bin/clang  -I/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/include -std=gnu99 -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -o CMakeFiles/cui.dir/src/cui_month.c.o -c /home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_month.c",
+  "file": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_month.c",
+  "output": "_deps/cui-build/CMakeFiles/cui.dir/src/cui_month.c.o"
+},
+{
+  "directory": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-build",
+  "command": "/usr/bin/clang  -I/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/include -std=gnu99 -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -o CMakeFiles/cui.dir/src/cui_strings.c.o -c /home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_strings.c",
+  "file": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_strings.c",
+  "output": "_deps/cui-build/CMakeFiles/cui.dir/src/cui_strings.c.o"
+},
+{
+  "directory": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-build",
+  "command": "/usr/bin/clang  -I/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/include -std=gnu99 -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -o CMakeFiles/cui.dir/src/cui_devtools.c.o -c /home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_devtools.c",
+  "file": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_devtools.c",
+  "output": "_deps/cui-build/CMakeFiles/cui.dir/src/cui_devtools.c.o"
+},
+{
+  "directory": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-build",
+  "command": "/usr/bin/clang  -I/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/include -std=gnu99 -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -o CMakeFiles/cui.dir/src/cui_graph.c.o -c /home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_graph.c",
+  "file": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_graph.c",
+  "output": "_deps/cui-build/CMakeFiles/cui.dir/src/cui_graph.c.o"
+},
+{
+  "directory": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-build",
+  "command": "/usr/bin/clang  -I/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/include -std=gnu99 -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -o CMakeFiles/cui.dir/src/cui_devpanels.c.o -c /home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_devpanels.c",
+  "file": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_devpanels.c",
+  "output": "_deps/cui-build/CMakeFiles/cui.dir/src/cui_devpanels.c.o"
+},
+{
+  "directory": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-build",
+  "command": "/usr/bin/clang  -I/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/include -std=gnu99 -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -o CMakeFiles/cui.dir/src/cui_regex.c.o -c /home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_regex.c",
+  "file": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_regex.c",
+  "output": "_deps/cui-build/CMakeFiles/cui.dir/src/cui_regex.c.o"
+},
+{
+  "directory": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-build",
+  "command": "/usr/bin/clang  -I/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/include -std=gnu99 -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -o CMakeFiles/cui.dir/src/cui_devviews.c.o -c /home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_devviews.c",
+  "file": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_devviews.c",
+  "output": "_deps/cui-build/CMakeFiles/cui.dir/src/cui_devviews.c.o"
+},
+{
+  "directory": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-build",
+  "command": "/usr/bin/clang  -I/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/include -std=gnu99 -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -o CMakeFiles/cui.dir/src/cui_instrument.c.o -c /home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_instrument.c",
+  "file": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_instrument.c",
+  "output": "_deps/cui-build/CMakeFiles/cui.dir/src/cui_instrument.c.o"
+},
+{
+  "directory": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-build",
+  "command": "/usr/bin/clang  -I/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/include -std=gnu99 -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -o CMakeFiles/cui.dir/src/cui_canvas.c.o -c /home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_canvas.c",
+  "file": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_canvas.c",
+  "output": "_deps/cui-build/CMakeFiles/cui.dir/src/cui_canvas.c.o"
+},
+{
+  "directory": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-build",
+  "command": "/usr/bin/clang  -I/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/include -std=gnu99 -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -o CMakeFiles/cui.dir/src/cui_tour.c.o -c /home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_tour.c",
+  "file": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_tour.c",
+  "output": "_deps/cui-build/CMakeFiles/cui.dir/src/cui_tour.c.o"
+},
+{
+  "directory": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-build",
+  "command": "/usr/bin/clang  -I/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/include -std=gnu99 -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -o CMakeFiles/cui.dir/src/cui_photo.c.o -c /home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_photo.c",
+  "file": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_photo.c",
+  "output": "_deps/cui-build/CMakeFiles/cui.dir/src/cui_photo.c.o"
+},
+{
+  "directory": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-build",
+  "command": "/usr/bin/clang  -I/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/include -std=gnu99 -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -o CMakeFiles/cui.dir/src/cui_creative.c.o -c /home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_creative.c",
+  "file": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_creative.c",
+  "output": "_deps/cui-build/CMakeFiles/cui.dir/src/cui_creative.c.o"
+},
+{
+  "directory": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-build",
+  "command": "/usr/bin/clang  -I/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/include -std=gnu99 -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -o CMakeFiles/cui.dir/src/cui_files.c.o -c /home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_files.c",
+  "file": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_files.c",
+  "output": "_deps/cui-build/CMakeFiles/cui.dir/src/cui_files.c.o"
+},
+{
+  "directory": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-build",
+  "command": "/usr/bin/clang  -I/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/include -std=gnu99 -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -o CMakeFiles/cui.dir/src/cui_terminal.c.o -c /home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_terminal.c",
+  "file": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_terminal.c",
+  "output": "_deps/cui-build/CMakeFiles/cui.dir/src/cui_terminal.c.o"
+},
+{
+  "directory": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-build",
+  "command": "/usr/bin/clang  -I/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/include -std=gnu99 -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -o CMakeFiles/cui.dir/src/cui_emoji.c.o -c /home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_emoji.c",
+  "file": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_emoji.c",
+  "output": "_deps/cui-build/CMakeFiles/cui.dir/src/cui_emoji.c.o"
+},
+{
+  "directory": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-build",
+  "command": "/usr/bin/clang  -I/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/include -std=gnu99 -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -o CMakeFiles/cui.dir/src/render/cui_render_sw.c.o -c /home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/render/cui_render_sw.c",
+  "file": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/render/cui_render_sw.c",
+  "output": "_deps/cui-build/CMakeFiles/cui.dir/src/render/cui_render_sw.c.o"
+},
+{
+  "directory": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-build",
+  "command": "/usr/bin/clang  -I/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/include -std=gnu99 -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -o CMakeFiles/cui.dir/src/render/cui_render_gl.c.o -c /home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/render/cui_render_gl.c",
+  "file": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/render/cui_render_gl.c",
+  "output": "_deps/cui-build/CMakeFiles/cui.dir/src/render/cui_render_gl.c.o"
+},
+{
+  "directory": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-build",
+  "command": "/usr/bin/clang  -I/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/include -std=gnu99 -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -o CMakeFiles/cui.dir/src/cui_font_data.c.o -c /home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_font_data.c",
+  "file": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_font_data.c",
+  "output": "_deps/cui-build/CMakeFiles/cui.dir/src/cui_font_data.c.o"
+},
+{
+  "directory": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-build",
+  "command": "/usr/bin/clang  -I/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/include -std=gnu99 -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -o CMakeFiles/cui.dir/src/cui_inflate.c.o -c /home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_inflate.c",
+  "file": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/cui_inflate.c",
+  "output": "_deps/cui-build/CMakeFiles/cui.dir/src/cui_inflate.c.o"
+},
+{
+  "directory": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-build",
+  "command": "/usr/bin/clang  -I/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/include -std=gnu99 -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -o CMakeFiles/cui.dir/src/platform/cui_app.c.o -c /home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/platform/cui_app.c",
+  "file": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/platform/cui_app.c",
+  "output": "_deps/cui-build/CMakeFiles/cui.dir/src/platform/cui_app.c.o"
+},
+{
+  "directory": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-build",
+  "command": "/usr/bin/clang  -I/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/include -std=gnu99 -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -o CMakeFiles/cui.dir/src/platform/cui_dialogs.c.o -c /home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/platform/cui_dialogs.c",
+  "file": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/platform/cui_dialogs.c",
+  "output": "_deps/cui-build/CMakeFiles/cui.dir/src/platform/cui_dialogs.c.o"
+},
+{
+  "directory": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-build",
+  "command": "/usr/bin/clang  -I/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/include -std=gnu99 -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -o CMakeFiles/cui.dir/src/platform/cui_app_x11.c.o -c /home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/platform/cui_app_x11.c",
+  "file": "/home/galib/recomp-builds/thotd-recomp/build-launcher/_deps/cui-src/src/platform/cui_app_x11.c",
+  "output": "_deps/cui-build/CMakeFiles/cui.dir/src/platform/cui_app_x11.c.o"
+}
+]

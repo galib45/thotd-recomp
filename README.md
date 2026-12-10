@@ -1,205 +1,190 @@
-# thotd-recomp
+# The House of the Dead: recompilation
 
-A static recompilation of *The House of the Dead* (1998, Sega/Watcom build) for
-Linux. The game's x86 code is translated to C ahead of time and compiled into a
-native `thotd_recomp` binary. Nothing is interpreted at run time: the Windows
-API calls go to a Linux host layer (SDL2 for the display, sound and input).
+A native port of SEGA's *The House of the Dead* (1998, Windows). The game's x86
+code is translated ahead of time into C and compiled into a native program. It
+runs its own code, not an emulator. Win32 and DirectX calls go to a host layer
+that uses SDL2 for the window, sound and input on Linux.
 
-**Status: work in progress.** The game starts, runs its menus and stages with
-sound and graphics, and the mouse works. Feel free to report any bugs/errors.
+> **Status: early alpha.** On Linux the game starts, runs the attract mode, the
+> menus and Arcade mode, and the mouse aims. Nobody has played it start to
+> finish yet. The Windows build is not tested yet. Please report what you find.
 
-This repository contains no game files. You need your own legally obtained copy.
+This repository contains **no game files**. You need your own copy of the game.
 
-## Requirements
+## What you need
 
-- Linux, x86-64
-- Git, CMake 3.20+, Ninja, a C compiler (clang recommended; gcc works but
-  builds about twice as slowly)
-- SDL2 and SDL2_ttf development packages
-- [uv](https://docs.astral.sh/uv/) with Python 3.12+ (the lifter's tools)
+- **The game.** Either the CD (the disc image as a `.cue` sheet with its `.bin`),
+  or the installed game folder that contains `thotd.exe`. The launcher can read the
+  disc image and copy the files it needs.
+- **Linux, 64-bit.** Windows is not tested yet (see below).
+- **Build tools:** git, CMake 3.20 or newer, Ninja, and a C compiler (clang is
+  recommended; gcc works but is slower).
+- **Libraries:** SDL2 and SDL2_ttf (the game), libx11 and libdbus-1 development
+  files (the launcher). Package names on Debian and Ubuntu:
 
-## Setup
+  ```sh
+  sudo apt install git cmake ninja-build clang libsdl2-dev libsdl2-ttf-dev libx11-dev libdbus-1-dev
+  ```
 
-The steps run in this order, because each one needs the output of the one before:
+- **[uv](https://docs.astral.sh/uv/)** with Python 3.12 or newer. The launcher uses
+  it to run the lifter, which turns the game's code into C. You need it only for
+  the first setup, not to play.
+- Optional: `zenity` or `kdialog`, if your desktop's file chooser portal is not
+  available. The launcher then uses its own chooser.
 
-1. **Clone this repository and the pinned `pcrecomp` runtime next to it:**
+## Get it and build it
+
+1. Clone the repository with its two submodules (`pcrecomp` and `CUI`):
 
    ```sh
-   git clone https://github.com/galib45/thotd-recomp
+   git clone --recursive https://github.com/galib45/thotd-recomp
    cd thotd-recomp
-   git clone https://github.com/sp00nznet/pcrecomp
    ```
 
-2. **Build the launcher only.** It needs no generated code, so you can build it
-   before the lift:
+   If you forgot `--recursive`: `git submodule update --init --recursive`.
+
+2. Configure and build the launcher. It is the default target:
 
    ```sh
-   CC=clang cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-   cmake --build build --target thotd_launcher
+   cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+   cmake --build build
    ```
 
-3. **Extract the game from your disc image.** The launcher writes `THOTD.EXE`
-   (as `game/thotd.exe`) into `game/`, and the CD audio into `game/Music/`. Use
-   `--game game` so the files land in the project's `game/` folder, where the
-   patch step and the game's data look for them. See the launcher section below.
+3. Start the launcher:
 
    ```sh
-   ./build/thotd_launcher "/path/to/HOTD.cue" --game game
+   ./build/thotd_launcher
    ```
 
-4. **Patch the extracted exe.** The game quits unless it runs from a CD; the
-   patch makes it accept a hard disk. The patched copy goes to `work/`, where the
-   lifter reads it. The patcher finds the CD check in the file, so it works on
-   any build of `THOTD.EXE`, and refuses, writing nothing, if it does not find
-   the check it knows:
+4. In the launcher:
+   - **Select CUE file** picks your disc image (`.cue`). The game folder defaults
+     to `game/` in this project. If the game folder already has `thotd.exe`, the
+     `.cue` is not needed.
+   - **Recompile** copies the game files, patches the executable so it runs
+     without the CD, lifts it to C, and builds the game. This takes several
+     minutes the first time. The status bar shows the step; **Show log** lists
+     every line the steps print.
+   - **Launch game** runs the game once Recompile has finished.
 
-   ```sh
-   uv run python tools/patch_nocd.py game/thotd.exe            # writes work/thotd_nocd.exe
-   uv run python tools/patch_nocd.py --check game/thotd.exe    # report only
-   ```
-
-   The generated code is for the one build of the exe it was lifted from; the
-   game runs it with the resources of the exe in `game/`, whichever build
-   that is, but the closer the builds, the better it works. So lift from the
-   `game/thotd.exe` you just extracted.
-
-5. **Generate the C code from the patched exe** (about 2–3 minutes; the first run
-   also builds a function catalogue, about 75 seconds more):
-
-   ```sh
-   uv run python scan_missing.py      # finds the code addresses only pointers refer to: writes seeds.py
-   uv run python run_lift.py          # the lift
-   ```
-
-   `scan_missing.py` reads the exe's relocation table: every address stored in
-   the file has an entry there, so the pointers to code are told from numbers
-   that merely look like addresses. It only needs `work/thotd_nocd.exe`.
-
-   The lift writes `src/recomp/gen/`, which is ignored by git and regenerated on
-   demand. It needs only `work/thotd_nocd.exe` (step 4), and stops with a message
-   if that is missing. It patches nothing. It finds the
-   data tables Watcom keeps in the code section from the file's relocations
-   (`tools/exe_tools.py`) and leaves them out; nothing in it is tied to one build's
-   addresses. `work/` is not committed.
-
-6. **Build the game:**
-
-   ```sh
-   cmake --build build -j"$(nproc)"
-   ```
-
-   Then run it as described under **Run** below.
-
-## Set up the game folder from the disc (launcher)
-
-The game needs its files in `game/`. The launcher makes that folder from the
-PC CD image: the `.cue` sheet and its `.bin`, which must sit where the `.cue`
-names it. Setup step 3 is this section's command with `--game game`.
+You can also build the game without the launcher:
 
 ```sh
-./build/thotd_launcher "/path/to/HOTD.cue" --game game      # Linux, from the project root
-build\Release\thotd_launcher.exe "C:\path\to\HOTD.cue" --game game      # Windows
-```
-
-Without `--game`, the launcher writes to `game\` beside its own program
-(`build/game/`), which the patch step does not read. So pass `--game game` from
-the project root when you set up for lifting.
-
-It writes the disc's files (lowercase names) into the game folder, including
-`thotd.exe` and `gamebios.dll`, and the CD audio as `Music/Track02.wav` ..
-`Track12.wav`. Options:
-`--game <folder>` (another place), `--force` (replace files already there),
-`--no-music`. A file already in the game folder is kept, so running it again is
-safe. The launcher only reads the disc and writes into the game folder.
-
-## Build
-
-```sh
-CC=clang cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build build -j"$(nproc)"
-```
-
-## Run
-
-From the project root:
-
-```sh
+cmake --build build --target thotd_recomp
 ./build/thotd_recomp
 ```
 
-The binary looks for `game/` beside itself first, then in the working directory.
-To ship it, copy `thotd_recomp` and the `game/` folder to the same directory and
-run it there.
+The game looks for its `game/` folder beside the program first, then in the
+folder you start it from.
 
-Controls: move the mouse to aim, left click to fire, right click for the other
-button, F11 for fullscreen, Ctrl+Super releases the mouse from the window.
+## Playing
 
-## Windows (32-bit, runs on Windows 10 / 11)
+| Input | Action |
+|---|---|
+| Mouse | Aim |
+| Left click | Fire |
+| Right click | The other button |
+| F11 or Alt+Enter | Fullscreen |
+| Ctrl+Super | Release the mouse from the window |
 
-The Windows build runs the lifted game on pcrecomp's `native32` host, so the
-game's Win32 calls go to the real Windows (DirectDraw, DirectSound, the mouse).
-Files: `src/windows/main.c` (boot, file and resource shims), `src/windows/gamebios.c`
-(the four gamebios.dll imports). One `CMakeLists.txt` builds both the Windows and the
-Linux host; it picks by platform.
+On the launcher, **Show log** shows what each step did. If the game stops
+unexpectedly, the log of the game is printed to the terminal you started it from.
 
-Needs: Visual Studio 2022 with the C++ x86 tools, CMake, [uv](https://docs.astral.sh/uv/),
-and the `pcrecomp` checkout next to the project (`git clone https://github.com/sp00nznet/pcrecomp`).
-The Setup steps apply here too, with the Windows paths. Extract the game with the
-launcher, patch `game\thotd.exe` into `work\`, then lift and build. The launcher
-must be built first, as in Setup step 2:
+## Windows (not tested yet)
+
+The Windows build runs the same lifted code on the real Windows API. It needs
+Visual Studio 2022 with the C++ x86 tools, because the game is 32-bit. Configure
+and build from an **x86 Native Tools Command Prompt for VS 2022**:
 
 ```bat
-cmake -S . -B build-win -G "Visual Studio 17 2022" -A Win32
-cmake --build build-win --config Release --target thotd_launcher
-build-win\Release\thotd_launcher.exe "C:\path\to\HOTD.cue" --game game
-uv run python tools\patch_nocd.py game\thotd.exe
-uv run python scan_missing.py
-uv run python run_lift.py
-cmake --build build-win --config Release --parallel 4
-build-win\Release\thotd_recomp.exe
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+build\thotd_launcher.exe
 ```
 
-The launcher's `Release\` output path is set by the Visual Studio generator; if
-the `--target` build puts it somewhere else, use that path.
+We have not yet run the Windows build on a real Windows machine. The
+developer notes in [`docs/research/windows-zig-native32.md`](docs/research/windows-zig-native32.md)
+describe the open memory-layout question that a Windows test has to answer.
 
-Run it from the project root (or from anywhere, with `game\` beside the exe).
+## Troubleshooting
 
-The game runs in a window by default and the display mode is left alone: the
-picture is scaled to the largest whole multiple of 640x480 that fits, keeps 4:3
-when the window is resized, and the mouse stays in the window while it has the
-focus. `thotd_recomp.exe --fullscreen` (or `set THOTD_FULLSCREEN=1`) runs it as
-it was made, in a 640x480 8-bit exclusive mode: the desktop's display mode and
-the other windows' positions are read before the game starts and put back when
-it ends.
+- **`cannot map ... at 00400000`.** This message comes from the Windows build
+  (`native32`) when it runs under Wine: the game image needs the address
+  `0x00400000`, and Wine uses that range. The Linux build is not affected. See
+  the research notes for the details.
+- **Recompile fails.** Open **Show log** and find the first error. The step name
+  in the status bar tells you where it stopped. Missing `uv` or Python is the most
+  common cause for the lifting step.
+- **No file chooser.** Install `zenity` or `kdialog`, or make sure your desktop's
+  `xdg-desktop-portal` is running.
+- **No sound.** The game is played with sound on Linux through SDL2. Check that
+  your audio server (PipeWire or PulseAudio) is running.
 
-Windows may attach its `DWM8And16BitMitigation` compatibility layer to the exe
-by itself after a full-screen run (it shows under
-`HKCU`/`HKLM\Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers`).
-The windowed mode works with or without it.
-Diagnostics: `set THOTD_TRACE_IMPORTS=1` logs every import the game calls. The
-game's `ExitProcess` and message boxes are always logged as `[host]` lines.
+## For developers
 
-Known limits: the CD music is played from `game\Music\TrackNN.wav` (the launcher
-makes these); set `THOTD_MUSIC_TRACE=1` to log the game's CD commands.
+- `src/launcher/`: the launcher window (CUI), the recompile steps and the file
+  chooser client (D-Bus, xdg-desktop-portal).
+- `src/linux/`, `src/windows/`, `src/common/`: the host for each platform.
+- `run_lift.py`, `scan_missing.py`, `seeds.py`, `tools/`: the lifter driver and
+  the patch tool. `src/recomp/gen/` is the generated C; it is never committed.
+- `third_party/pcrecomp/` and `third_party/CUI/`: submodules. Update both to
+  their newest commits with `cmake --build build --target update_deps`.
+  Nothing updates them unless you run that.
+- `docs/research/`: investigation notes, including the Windows memory-layout
+  question.
+- `.clangd` points clangd at `build/compile_commands.json`. Configure with Ninja
+  first so the database exists.
 
-Known limits (earlier): the CD music (MCI `cdaudio`) was not mapped to
-so there is no music on Windows; a 16-bit relaunch may leave a child process
-running if the parent is killed (end it with `taskkill /F /IM thotd_recomp.exe`).
+## Credits
 
-## Regenerating after changes
+This project builds on the work of these repositories. Thank you.
 
-Most changes only touch the host code in `src/`; rebuild with
-`cmake --build build`. Changes to `seeds.py` (extra function addresses found at
-run time) or to `run_lift.py` need `uv run python run_lift.py` first.
+- **[sp00nznet/pcrecomp](https://github.com/sp00nznet/pcrecomp)**: the static
+  recompilation toolkit. Its lifter turns the x86 code into C, and its runtime
+  (`win32hle` for Linux, `native32` for Windows) runs the Win32 calls. Our host
+  and lifter driver are built on it.
+- **[sp00nznet/hotd-recomp](https://github.com/sp00nznet/hotd-recomp)**: the same
+  game, built on pcrecomp by the same author. Its CMake options, its host and its
+  notes on the game's memory layout were the reference for our build and for the
+  Windows investigation.
+- **[yappologistic/CUI](https://github.com/yappologistic/CUI)**: the immediate-mode
+  UI library the launcher window is drawn with.
+- **[SubmitGame/awesome-decomp-games](https://github.com/SubmitGame/awesome-decomp-games)**:
+  the list of recompilation projects we used to compare approaches.
+- Other recompilation projects we read for design ideas about toolchains, Windows
+  hosts and installers:
+  [sp00nznet/tiberiansun-recomp](https://github.com/sp00nznet/tiberiansun-recomp),
+  [sp00nznet/ut99-recomp](https://github.com/sp00nznet/ut99-recomp),
+  [MattSG/midtown-madness-3-recomp](https://github.com/MattSG/midtown-madness-3-recomp),
+  [reG2-project/reG2](https://github.com/reG2-project/reG2),
+  [yassinsolim/cod4-recomp](https://github.com/yassinsolim/cod4-recomp).
+- The launcher's file chooser uses the **xdg-desktop-portal** interface, through
+  libdbus.
 
-## Repository layout
+## AI use disclosure
 
-- `run_lift.py`: lifts `work/thotd_nocd.exe` (the CD-patched exe) to C.
-- `seeds.py`: function entry points the disassembler cannot find on its own.
-- `src/common/`: shared by both hosts. `game_files.c` (finding the exe, the `C:\` paths,
-  the PE entry point), `gamebios.c` (the four `gamebios.dll` imports' logic), `trace.c`
-  and `watcom_setjmp.c` (setjmp/longjmp for the Watcom runtime).
-- `src/linux/`: `main.c` (boot), `gamebios.c` (win32hle glue), `eh_host.c` (landing pads),
-  `watcom_sections.c` (initialized data the Watcom linker leaves out).
-- `src/windows/`: `main.c` (native32 boot, file and resource shims), `gamebios.c` (native32 glue).
-- `pcrecomp/`: the vendored runtime and lifter (pinned, not modified here).
+Parts of this project were written with AI models, working under the direction of
+the maintainer. The models used were Claude (made by Anthropic), DeepSeek, and
+Qwen (Qwen 4, 35B A3B). They contributed to launcher and host code, build scripts,
+documentation, and the investigation notes in `docs/research/`, in varying amounts.
+The maintainer chose the approach, ran the builds, and reviewed the changes, but
+not every line has been checked by a person.
+
+What this means for you:
+
+- AI-written code can contain mistakes. Test it on your own machine before you rely
+  on it, and report anything that looks wrong.
+- Only what is marked as tested in this README has been run. The Windows build has
+  not been run on Windows yet.
+- The generated C in `src/recomp/gen/` comes from the lifter, not from an AI. It is
+  produced from your own copy of the game.
+- No warranty is given for any of this (see the license below).
+
+## License and legal
+
+The code in this repository is for the build files, the host, the launcher and
+the tools. The dependencies keep their own licenses (see their repositories).
+
+*The House of the Dead* is © SEGA. This repository contains none of its files.
+The C code that the lifter generates from your copy of `thotd.exe` is a
+derivative of that executable. It is generated on your machine, is never
+committed, and is not covered by this project's license.

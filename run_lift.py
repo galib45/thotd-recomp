@@ -16,7 +16,7 @@ import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
-PCRECOMP_TOOLS = os.path.join(ROOT, "pcrecomp", "tools")
+PCRECOMP_TOOLS = os.path.join(ROOT, "third_party", "pcrecomp", "tools")
 for _sub in ("pe", "disasm", "lift"):
     sys.path.insert(0, os.path.join(PCRECOMP_TOOLS, _sub))
 sys.path.insert(0, ROOT)
@@ -36,7 +36,7 @@ from seeds import EXE_SEEDS  # noqa: E402
 # without them fails the lift loudly. drive32 only recognises setjmp reached through
 # the IAT (drive32.py:136), so neither call site got a landing pad and the
 # longjmp lifted as a plain C `ret` that cannot resume mid-function. Two
-# changes, both from outside pcrecomp/ (pinned checkout; the monkeypatch
+# changes, both from outside third_party/pcrecomp/ (pinned checkout; the monkeypatch
 # depends on drive32's module-global lookup of lift_function_linear and its
 # keyword names -- if that ever changes, fall back to post-processing the
 # generated text, Alternative A in the plan):
