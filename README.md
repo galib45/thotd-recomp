@@ -6,8 +6,10 @@ runs its own code, not an emulator. Win32 and DirectX calls go to a host layer
 that uses SDL2 for the window, sound and input on Linux.
 
 > **Status: early alpha.** On Linux the game starts, runs the attract mode, the
-> menus and Arcade mode, and the mouse aims. Nobody has played it start to
-> finish yet. The Windows build is not tested yet. Please report what you find.
+> menus and Arcade mode, and the mouse aims. It also has a host settings panel
+> (F9) and an optional native re-renderer that redraws the 3D at 2x to 4x. Nobody
+> has played it start to finish yet. The Windows build is not tested yet. Please
+> report what you find.
 
 This repository contains **no game files**. You need your own copy of the game.
 
@@ -31,6 +33,9 @@ This repository contains **no game files**. You need your own copy of the game.
   the first setup, not to play.
 - Optional: `zenity` or `kdialog`, if your desktop's file chooser portal is not
   available. The launcher then uses its own chooser.
+- A sans-serif system font. The F10 overlay and the F9 panel find one with
+  `fc-match` (part of fontconfig, installed with the desktop). If none is found,
+  they use a small built-in bitmap font instead.
 
 ## Get it and build it
 
@@ -66,6 +71,8 @@ This repository contains **no game files**. You need your own copy of the game.
      every line the steps print.
    - **Launch game** runs the game once Recompile has finished.
 
+![The launcher](docs/screenshots/launcher.png)
+
 You can also build the game without the launcher:
 
 ```sh
@@ -84,12 +91,64 @@ folder you start it from.
 | Left click | Fire |
 | Right click | The other button |
 | F11 | Fullscreen on / off |
+| F9 | Host settings panel on / off (window mode, native scale, picture filter) |
 | F10 | On-screen overlay on / off (shows the FPS, and the fullscreen and mouse grab state) |
 | Ctrl+G | Mouse grab on / off (on: the mouse stays in the game window) |
 | Ctrl+Super | Release the mouse from the window (Linux) |
 
 On the launcher, **Show log** shows what each step did. If the game stops
 unexpectedly, the log of the game is printed to the terminal you started it from.
+
+The main menu:
+
+![The main menu](docs/screenshots/menu.png)
+
+Arcade mode:
+
+![Arcade mode](docs/screenshots/gameplay.png)
+
+F10 draws a small box in the corner with the frame rate and the fullscreen and
+mouse grab state:
+
+![The F10 overlay](docs/screenshots/overlay.png)
+
+The screenshots show the game running through this port. The game's own imagery
+is © SEGA.
+
+### Host settings panel (F9)
+
+F9 opens a settings panel drawn inside the game window. It is not a second
+window. While it is open, the game keeps running but gets no keyboard or mouse
+input. Escape or F9 closes it. Up and Down choose a row; Left and Right change
+it; Enter or Space changes it forward; a click on the `<` or `>` buttons changes a row, and
+the Close button closes the panel.
+
+| Row | What it sets |
+|---|---|
+| Window | Windowed or fullscreen. Windowed uses the largest whole multiple of 640x480 that fits the screen (up to 4x). F11 does the same. |
+| Native | Off, 2x, 3x or 4x: redraw the 3D at that size (see below). |
+| Filter | How the game's own 640x480 picture is scaled (sharp, smooth, CRT, nearest, integer). It has no effect while Native is on. |
+
+Each row shows a one-line description of its current option. Changes apply at
+once and are saved to `$XDG_CONFIG_HOME/thotd-recomp/settings.conf`, or
+`~/.config/thotd-recomp/settings.conf` when `XDG_CONFIG_HOME` is not set. They
+are read at the next start. `THOTD_NATIVE` still wins over the saved Native
+value.
+
+![The F9 settings panel over the game](docs/screenshots/settings-panel.png)
+
+### Native re-rendering (2x to 4x, Linux)
+
+The game draws its 3D polygons with its own software rasterizer into a 640x480
+8-bit picture. Native mode records those polygons and redraws them at 2x, 3x or
+4x, so the 3D is sharp instead of scaled up. The game's own rasterizer is then
+skipped, which also saves about 60% of the game's frame work (measured on the
+timing line).
+
+Turn it on in the F9 panel, or start the game with `THOTD_NATIVE=2` (or `3`, `4`).
+It is off by default. Frames that draw no polygons (the movies) still show the
+game's own picture. The 2D (HUD, menus, text) is still the game's 640x480
+picture, scaled up.
 
 ## Windows (not tested yet)
 
@@ -107,6 +166,10 @@ We have not yet run the Windows build on a real Windows machine. The
 developer notes in [`docs/research/windows-zig-native32.md`](docs/research/windows-zig-native32.md)
 describe the open memory-layout question that a Windows test has to answer.
 
+The Linux-only features, the F9 panel, native re-rendering, the F10 overlay, the
+replay harness and the capture tools, are **not** in the Windows build yet.
+[`AGENTS.md`](AGENTS.md) lists each one with the work its port needs.
+
 ## Troubleshooting
 
 - **`cannot map ... at 00400000`.** This message comes from the Windows build
@@ -120,12 +183,19 @@ describe the open memory-layout question that a Windows test has to answer.
   `xdg-desktop-portal` is running.
 - **No sound.** The game is played with sound on Linux through SDL2. Check that
   your audio server (PipeWire or PulseAudio) is running.
+- **The mouse is stuck in the game window.** Ctrl+G releases it. Opening the F9
+  panel also releases it, and closing the panel puts the grab back as it was.
+- **You want the defaults back.** Delete the settings file named in "Host settings
+  panel" above, or edit it by hand; it is three `key=value` lines.
 
 ## For developers
 
 - `src/launcher/`: the launcher window (CUI), the recompile steps and the file
   chooser client (D-Bus, xdg-desktop-portal).
 - `src/linux/`, `src/windows/`, `src/common/`: the host for each platform.
+  On Linux, `overlay.c` draws the F10 overlay and the F9 panel (it wraps
+  `SDL_RenderPresent`), `hostpanel.c` and `hostmenu.c` are the panel's input and
+  its settings, and `nxrender.c` is the native 2x to 4x renderer.
 - `run_lift.py`, `scan_missing.py`, `seeds.py`, `tools/`: the lifter driver and
   the patch tool. `src/recomp/gen/` is the generated C; it is never committed.
 - `third_party/pcrecomp/` and `third_party/CUI/`: submodules. Update both to
@@ -133,6 +203,15 @@ describe the open memory-layout question that a Windows test has to answer.
   Nothing updates them unless you run that.
 - `docs/research/`: investigation notes, including the Windows memory-layout
   question.
+- Tools for testing on Linux, all run on the game itself:
+  `THOTD_REPLAY=<script>` plays a scripted run with a virtual clock (examples in
+  `tools/replays/`); `THOTD_DUMP=<dir>` writes reference frames, compared with
+  `tools/frame_diff.py`; `THOTD_CAPDIR=<dir>` captures a frame on `SIGUSR1`,
+  with `tools/cap_render.py` and `tools/cap_tune.py`; `--calltrace FILE` writes
+  every lifted function entry (needs a `-DRECOMP_TRACE` build). Frame times are
+  in `docs/research/performance.md`.
+- `AGENTS.md` is the guide for AI agents working here, and the place where the
+  Linux-only features and the Windows port order are listed.
 - `.clangd` points clangd at `build/compile_commands.json`. Configure with Ninja
   first so the database exists.
 
