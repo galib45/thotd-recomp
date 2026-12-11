@@ -161,7 +161,8 @@ else()
         src/linux/music.c            # the CD music on its own SDL audio device
         src/linux/host_shims.c       # win32hle imports pcrecomp lacks (GetClipCursor)
         src/linux/hotkeys.c          # the host keys: F11, F10 overlay, Ctrl+G grab (over pcrecomp's screen hooks)
-        src/linux/hostmenu.c         # F9: the host's settings panel (window size, native scale, filter)
+        src/linux/hostmenu.c         # the host's settings (window size, native scale, filter)
+        src/linux/hostpanel.c        # F9: the host settings panel, drawn in the game window (input by an event filter)
         src/linux/overlay.c          # the F10 overlay, drawn by a wrap of SDL_RenderPresent (see the link option below)
         src/linux/watcom_sections.c  # Watcom section-data fix, run after pcrecomp's PE map
         src/linux/calltrace.c        # --calltrace FILE (live with -DRECOMP_TRACE; pcrecomp's recomp_trace.c is Windows-only)

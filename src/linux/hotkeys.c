@@ -13,6 +13,7 @@
 
 #include "win32hle.h"
 #include "hostmenu.h"
+#include "hostpanel.h"
 
 static int g_grab_key_down;    /* the G of a Ctrl+G is down: its release is ours too */
 
@@ -23,12 +24,16 @@ static void apply_grab(void) {
 
 static int key_hook(int sc, int down) {
     int ctrl = (SDL_GetModState() & KMOD_CTRL) != 0;
-    if (hm_key(sc, down)) return 1;                 /* F9 and, while open, the panel's keys */
+    if (sc == SDL_SCANCODE_F9) {                    /* F9: the settings panel */
+        if (down) hp_toggle();
+        return 1;
+    }
     if (sc == SDL_SCANCODE_F11) {
         if (down) {
             int bars = 0, fs = 0;
             hle_screen_settings(&bars, &fs);
             hle_screen_fullscreen(!fs);
+            hm_save();                      /* the saved window mode follows F11 */
         }
         return 1;
     }
@@ -64,5 +69,7 @@ static void frame_hook(const uint8_t *px, int w, int h, int pitch, int bpp) {
 void hk_linux_install(void) {
     hle_screen_key_hook = key_hook;
     hle_screen_frame_hook = frame_hook;
-    fprintf(stderr, "[keys] F11 fullscreen, F10 overlay (FPS), F9 host settings, Ctrl+G mouse grab\n");
+    hm_load();                                     /* the saved settings, applied at the first present */
+    hp_install();                                  /* the event filter: the F9 panel takes the game's input while open */
+    fprintf(stderr, "[keys] F11 fullscreen, F10 overlay (FPS), F9 host settings panel, Ctrl+G mouse grab\n");
 }

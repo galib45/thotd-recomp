@@ -1,14 +1,20 @@
 /*
- * hostmenu.h (linux) - the host's own settings panel (F9), hostmenu.c.
+ * hostmenu.h (linux) - the host's settings (window mode, native scale, filter), hostmenu.c.
+ * The settings are shown and changed by the F9 panel (hostpanel.c, drawn by overlay.c), and saved
+ * to settings.conf in the user's config folder.
  */
 #ifndef THOTD_HOSTMENU_H
 #define THOTD_HOSTMENU_H
 
-#define HM_MAX_LINES 6
+#include <stddef.h>
 
-void hm_toggle(void);                       /* F9 */
-int hm_is_open(void);
-int hm_key(int sdl_scancode, int down);     /* 1 when the panel took the key (the game then gets none) */
-int hm_lines(char lines[][40], int max);    /* the panel's text, for overlay.c to draw */
+int hm_row_count(void);
+const char *hm_row_title(int row);
+void hm_row_value(int row, char *out, size_t n);
+void hm_row_help(int row, char *out, size_t n);          /* one line: what the current option does */
+void hm_step(int row, int dir);                          /* dir -1 or +1; saves the settings */
+void hm_load(void);                                      /* start-up: read the saved settings */
+void hm_apply_saved(void);                               /* once, at the first present: apply them */
+void hm_save(void);                                      /* after a change made outside the panel (F11) */
 
 #endif

@@ -126,12 +126,22 @@ Windows machine.
    uses real DirectDraw through `native32`, so the flip and palette hooks used on Linux
    (`hle_dd_flip_hook`, `hle_dd_frame`) do not exist. Thread: `pthread` on Linux; Windows needs a
    thread and a condition variable.
-2. **Host settings panel** (`src/linux/hostmenu.c`, F9). Window size (1x to 4x, clamped to the
-   display's usable area; fullscreen), native scale, scaling filter. Keys come through
-   `hle_screen_key_hook`, and while the panel is open it takes every key. Not saved between runs.
-   Windows: the panel needs the same key layer in `ddraw_window.c`; the planned version is a CUI
-   dialog window (not built yet).
-3. **Overlay text** (`src/linux/overlay.c`). The F10 overlay and the panel use the system's
+2. **Host settings panel** (`src/linux/hostpanel.c`, `src/linux/hostmenu.c`, F9). Drawn inside the
+   game window by `overlay.c`, in the place of the F10 box, with the same font and corners. It is not
+   a second window. While it is open, an SDL event filter (`SDL_SetEventFilter`, installed by
+   `hp_install()`) takes the game window's keys and mouse off the queue, so the game gets no input
+   (checked on Xvfb: with the panel open, two F12 presses reached the game 0 times; with it closed, one
+   reached it). Up and Down move through the rows and the Close button; Left, Right, Enter and Space
+   change a row; Escape or F9 closes; a click on "<" or ">" changes a row, on a row's label selects
+   it, on Close closes. Settings: Window (windowed or fullscreen; windowed opens at the largest size
+   that fits), Native (off, 2x, 3x, 4x), and Filter (used only while Native is off; the panel says so).
+   The item text is a larger font, with a one-line description of the current option under each item in
+   a smaller font. Settings are saved to `$XDG_CONFIG_HOME/thotd-recomp/settings.conf` (or
+   `~/.config/...`) on every change and on F11, read at start-up, and applied at the first present (the
+   window must exist). `THOTD_NATIVE` still wins over the saved Native value.
+   Windows: the panel needs the same input filter (on Windows, the window procedure in
+   `ddraw_window.c`) and its drawing in the DIB. Not written yet.
+3. **Overlay text** (`src/linux/overlay.c`). The F10 overlay uses the system's
    sans-serif font (found with `fc-match -f '%{file}' sans`, or `THOTD_OVERLAY_FONT=<file>`),
    through SDL_ttf. The rounded translucent box is sized to its text. `THOTD_OVERLAY_FONT=bitmap`
    selects the built-in 5x7 font, which lacks some letters. Windows still has the 5x7 font in
@@ -188,6 +198,8 @@ before calling it done.
   the game with `env -u WAYLAND_DISPLAY DISPLAY=:99 SDL_VIDEODRIVER=x11 SDL_AUDIODRIVER=dummy`.
   A run without that once opened on the maintainer's Wayland screen (after a reboot had removed
   Xvfb). Never start a game without it.
+- Settings-file tests: set `XDG_CONFIG_HOME` to a temporary folder (for example
+  `XDG_CONFIG_HOME=/tmp/thotdcfg`), so a test never reads or writes the maintainer's settings.
 - Replay scripts and any path given to the game must be absolute: the host changes folder to the
   game's directory before it reads them.
 - Timing numbers and profiles live in `docs/research/performance.md`. Measure with the
