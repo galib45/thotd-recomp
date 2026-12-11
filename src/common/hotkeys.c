@@ -31,7 +31,7 @@ float hk_fps(void) { return g_fps; }
 int hk_overlay_lines(char lines[HK_OVERLAY_LINES][24], int fullscreen) {
     snprintf(lines[0], 24, "FPS %.1f", g_fps);
     snprintf(lines[1], 24, g_grab_on ? "GRAB ON" : "GRAB OFF");
-    snprintf(lines[2], 24, fullscreen ? "FULL" : "WINDOW");
+    snprintf(lines[2], 24, fullscreen ? "FULLSCREEN" : "WINDOWED");
     return HK_OVERLAY_LINES;
 }
 

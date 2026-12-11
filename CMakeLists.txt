@@ -161,7 +161,14 @@ else()
         src/linux/music.c            # the CD music on its own SDL audio device
         src/linux/host_shims.c       # win32hle imports pcrecomp lacks (GetClipCursor)
         src/linux/hotkeys.c          # the host keys: F11, F10 overlay, Ctrl+G grab (over pcrecomp's screen hooks)
+        src/linux/hostmenu.c         # F9: the host's settings panel (window size, native scale, filter)
+        src/linux/overlay.c          # the F10 overlay, drawn by a wrap of SDL_RenderPresent (see the link option below)
         src/linux/watcom_sections.c  # Watcom section-data fix, run after pcrecomp's PE map
+        src/linux/calltrace.c        # --calltrace FILE (live with -DRECOMP_TRACE; pcrecomp's recomp_trace.c is Windows-only)
+        src/linux/framedump.c        # THOTD_DUMP=<folder>: the game's own frames, for pixel comparisons
+        src/linux/replay.c           # THOTD_REPLAY=<script>: virtual clock and scripted input (deterministic runs)
+        src/linux/capture.c          # the renderer writers' records (link-time wrap; THOTD_CAPLOG=1 logs)
+        src/linux/nxrender.c         # THOTD_NATIVE=<N>: the game's polygons re-rendered at N x (native resolution)
         ${COMMON_SOURCES}
         ${HLE_SOURCES}
     )
@@ -173,6 +180,14 @@ else()
         ${SDL2_TTF_INCLUDE_DIRS}
     )
     target_link_libraries(thotd_recomp PRIVATE ${SDL2_LIBRARIES} ${SDL2_TTF_LIBRARIES} pthread m)
+    # Calls to SDL_RenderPresent (pcrecomp's screen.c makes them) go to __wrap_SDL_RenderPresent
+    # in src/linux/overlay.c, which draws the overlay first and calls the real one. No change
+    # to pcrecomp is needed.
+    target_link_options(thotd_recomp PRIVATE -Wl,--wrap=SDL_RenderPresent
+        -Wl,--wrap=clock_gettime -Wl,--wrap=time    # the virtual clock (src/linux/replay.c)
+        # the renderer writers, wrapped for capture (src/linux/capture.c, native-2x-review.md Gate 0)
+        -Wl,--wrap=sub_0058830D -Wl,--wrap=sub_005894EC -Wl,--wrap=sub_00589E40
+        -Wl,--wrap=sub_0058AB88 -Wl,--wrap=sub_0058B5AC)
 endif()
 
 # The lifted code (src/recomp/gen), compiled unoptimised, and the project's own include folders.

@@ -1,0 +1,81 @@
+# deterministic test: menu start, then clicks every 20 frames
+300 key 40 down
+302 key 40 up
+360 key 30 down
+362 key 30 up
+420 key 40 down
+422 key 40 up
+480 button left down 640 400
+482 button left up 640 400
+500 button left down 640 400
+502 button left up 640 400
+520 button left down 640 400
+522 button left up 640 400
+540 button left down 640 400
+542 button left up 640 400
+560 button left down 640 400
+562 button left up 640 400
+580 button left down 640 400
+582 button left up 640 400
+600 button left down 640 400
+602 button left up 640 400
+620 button left down 640 400
+622 button left up 640 400
+640 button left down 640 400
+642 button left up 640 400
+660 button left down 640 400
+662 button left up 640 400
+680 button left down 640 400
+682 button left up 640 400
+700 button left down 640 400
+702 button left up 640 400
+720 button left down 640 400
+722 button left up 640 400
+740 button left down 640 400
+742 button left up 640 400
+760 button left down 640 400
+762 button left up 640 400
+780 button left down 640 400
+782 button left up 640 400
+800 button left down 640 400
+802 button left up 640 400
+820 button left down 640 400
+822 button left up 640 400
+840 button left down 640 400
+842 button left up 640 400
+860 button left down 640 400
+862 button left up 640 400
+880 button left down 640 400
+882 button left up 640 400
+900 button left down 640 400
+902 button left up 640 400
+920 button left down 640 400
+922 button left up 640 400
+940 button left down 640 400
+942 button left up 640 400
+960 button left down 640 400
+962 button left up 640 400
+980 button left down 640 400
+982 button left up 640 400
+1000 button left down 640 400
+1002 button left up 640 400
+1020 button left down 640 400
+1022 button left up 640 400
+1040 button left down 640 400
+1042 button left up 640 400
+1060 button left down 640 400
+1062 button left up 640 400
+1080 button left down 640 400
+1082 button left up 640 400
+1100 button left down 640 400
+1102 button left up 640 400
+1120 button left down 640 400
+1122 button left up 640 400
+1140 button left down 640 400
+1142 button left up 640 400
+1160 button left down 640 400
+1162 button left up 640 400
+1180 button left down 640 400
+1182 button left up 640 400
+1200 button left down 640 400
+1202 button left up 640 400
