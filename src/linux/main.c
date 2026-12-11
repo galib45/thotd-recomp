@@ -23,6 +23,7 @@
 #include <string.h>
 #include <unistd.h>
 
+#include "recomp_trace.h"
 #include "win32hle.h"
 #include "pe_loader.h"
 #include "host.h"
@@ -37,6 +38,10 @@ void hk_linux_install(void);              /* hotkeys.c: F11, F10 and Ctrl+G */
 const cdmusic_host_t *linux_music_host(void);
 
 int thotd_fix_watcom_sections(const char *path, const pe_image *img);   /* watcom_sections.c */
+void framedump_install(void);                                           /* framedump.c: THOTD_DUMP=<folder> */
+void replay_install(void);                                              /* replay.c: THOTD_REPLAY=<script> */
+void capture_install(void);                                             /* capture.c: THOTD_CAPDIR=<dir> */
+void nx_install(void);                                                  /* nxrender.c: THOTD_NATIVE=<N> */
 extern const win32hle_shim gamebios_shims[];
 void linux_register_shims(void);                   /* host_shims.c: our shims, ordered before pcrecomp's */
 
@@ -119,6 +124,16 @@ int main(int argc, char **argv) {
      * CreateWindowEx and DirectDraw calls all succeed, but nothing shows the
      * primary surface (screen.c is the presenter and the pump hook). */
     hk_linux_install();   /* F11, F10 and Ctrl+G (src/linux/hotkeys.c), before the window */
+    /* Diagnostics (--calltrace FILE ...): only in a build with -DRECOMP_TRACE; the options are
+     * ignored otherwise (see recomp_trace.h). After hk_linux_install: the frame hook chains. */
+    for (int i = 1; i < argc; i++) {
+        int n = recomp_trace_arg(argc, argv, i);
+        if (n) i += n - 1;
+    }
+    framedump_install();        /* THOTD_DUMP=<folder>: reference frames (src/linux/framedump.c) */
+    replay_install();           /* THOTD_REPLAY=<script>: virtual clock and scripted input (src/linux/replay.c) */
+    capture_install();          /* THOTD_CAPDIR=<dir>: one frame's primitives on SIGUSR1 (src/linux/capture.c) */
+    nx_install();               /* THOTD_NATIVE=<N>: the polygons re-rendered at N x (src/linux/nxrender.c) */
     if (hle_screen_open("The House of the Dead", 0, 0) != 0)
         fprintf(stderr, "[host] hle_screen_open failed: no display\n");
 

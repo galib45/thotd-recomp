@@ -2,6 +2,7 @@
 build/
 build-win/
 build-opt/
+build-trace/
 build-win-opt/
 work/
 .venv/

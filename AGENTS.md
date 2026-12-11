@@ -78,9 +78,11 @@ Working on Linux, verified by running:
   fullscreen, F10 overlay showing FPS, the grab state and the fullscreen state, Ctrl+G
   mouse grab. Verified with xdotool plus screenshots. Keys need the window focused
   before each press.
-- The Linux overlay is drawn into the game's 8-bit primary surface by a frame hook,
-  saving and restoring the pixels it covers. It is a workaround: pcrecomp has no
-  post-present hook. Its side effects are not fully characterised.
+- The Linux overlay is drawn by `src/linux/overlay.c`, which is linked with
+  `-Wl,--wrap=SDL_RenderPresent` (CMakeLists.txt). The wrap runs just before pcrecomp's
+  present call and draws the overlay on the renderer. pcrecomp is not changed, and the
+  game's memory is not touched. Verified by running the game and taking screenshots.
+  The frame hook now only counts frames for the FPS.
 
 Written, compile-checked with zig (`x86-windows-gnu`), not run on Windows:
 - `src/windows/ddraw_window.c`: F11 borderless fullscreen in the windowed presenter,
@@ -105,6 +107,54 @@ Zig as a bundled Windows toolchain was explored. native32 compiles and links wit
 `zig cc -target x86-windows-gnu -fms-extensions -fasm-blocks`, after a guard in
 pcrecomp's `native32.c` is relaxed. The guard change is not in the repository. The
 user chose to stay with the current toolchain for now.
+
+## Linux-only features (not on Windows yet)
+
+Everything listed here is in `src/linux/` (and the link flags in `CMakeLists.txt`). It was built
+and run on Linux, under Xvfb. **None of it is built or run on Windows.** Each item says what the
+Windows port needs. Port them one at a time, and mark each "not run" until it runs on a real
+Windows machine.
+
+1. **Native N x re-rendering** (`src/linux/nxrender.c`; `THOTD_NATIVE=2|3|4`, or the F9 panel).
+   The five polygon writers (`sub_0058830D`, `sub_005894EC`, `sub_00589E40`, `sub_0058AB88`,
+   `sub_0058B5AC`) are wrapped at link time (`-Wl,--wrap=...`, CMakeLists.txt). Each call records
+   its polygon, then, in native mode, the game's own rasterizer is skipped and ours draws the
+   polygon at N x on a worker thread. The picture is shown in `overlay.c`'s present wrap.
+   Windows needs: an interception method that works with MSVC (the linker has no `--wrap`; plan:
+   compile the other files with `-Dsub_....=nx_sub_....` renames), and a way to show the picture:
+   the Windows presenter is `src/windows/ddraw_window.c` (a DIB and GDI), not SDL. The game there
+   uses real DirectDraw through `native32`, so the flip and palette hooks used on Linux
+   (`hle_dd_flip_hook`, `hle_dd_frame`) do not exist. Thread: `pthread` on Linux; Windows needs a
+   thread and a condition variable.
+2. **Host settings panel** (`src/linux/hostmenu.c`, F9). Window size (1x to 4x, clamped to the
+   display's usable area; fullscreen), native scale, scaling filter. Keys come through
+   `hle_screen_key_hook`, and while the panel is open it takes every key. Not saved between runs.
+   Windows: the panel needs the same key layer in `ddraw_window.c`; the planned version is a CUI
+   dialog window (not built yet).
+3. **Overlay text** (`src/linux/overlay.c`). The F10 overlay and the panel use the system's
+   sans-serif font (found with `fc-match -f '%{file}' sans`, or `THOTD_OVERLAY_FONT=<file>`),
+   through SDL_ttf. The rounded translucent box is sized to its text. `THOTD_OVERLAY_FONT=bitmap`
+   selects the built-in 5x7 font, which lacks some letters. Windows still has the 5x7 font in
+   `src/windows/ddraw_window.c`; it needs a system font through GDI.
+4. **Deterministic replay** (`src/linux/replay.c`; `THOTD_REPLAY=<script>`, example in
+   `tools/replays/`). A virtual clock (`clock_gettime` and `time` wrapped with `--wrap`, advancing
+   1000/60 ms per shown frame) and scripted key and mouse events keyed to the frame count. Windows
+   gets its clock from pcrecomp's `GetTickCount` and `timeGetTime` shims, which are not wrapped;
+   the same approach needs those shims to read a virtual clock.
+5. **Reference frames and comparison** (`src/linux/framedump.c`: `THOTD_DUMP=<dir>`,
+   `THOTD_DUMP_EVERY=N`; `tools/frame_diff.py`). Needs nothing platform-specific beyond the
+   present hook.
+6. **One-frame capture and statistics** (`src/linux/capture.c`: `THOTD_CAPDIR=<dir>` with
+   `SIGUSR1`, and `THOTD_CAPLOG=1`; `tools/cap_render.py`, `tools/cap_tune.py`). `SIGUSR1` is a
+   POSIX signal and needs a Windows equivalent (for example a hotkey).
+7. **Call trace** (`src/linux/calltrace.c`: `--calltrace FILE`). Needs a `-DRECOMP_TRACE` build;
+   use a separate folder such as `build-trace/` (gitignored). pcrecomp's own `recomp_trace.c`
+   includes `<windows.h>` at the top and does not build on Linux, so the Linux version is ours.
+
+Checklist for the Windows port, in order: (a) the link-time or compile-time interception of the
+writers, (b) showing the native picture in `ddraw_window.c`, (c) the thread, (d) the system font
+through GDI, (e) the F9 panel, (f) the captures and the replay clock. Run each on a Windows machine
+before calling it done.
 
 ## Conventions
 
@@ -134,6 +184,15 @@ user chose to stay with the current toolchain for now.
   that unasked.
 - The probes in `docs/research/probes/` are the reference for low-memory layout.
 - Never test with the user's own input devices or screen while they are working.
+- Virtual display for Linux tests: run `Xvfb :99 -screen 0 1920x1080x24 -nolisten tcp`, then start
+  the game with `env -u WAYLAND_DISPLAY DISPLAY=:99 SDL_VIDEODRIVER=x11 SDL_AUDIODRIVER=dummy`.
+  A run without that once opened on the maintainer's Wayland screen (after a reboot had removed
+  Xvfb). Never start a game without it.
+- Replay scripts and any path given to the game must be absolute: the host changes folder to the
+  game's directory before it reads them.
+- Timing numbers and profiles live in `docs/research/performance.md`. Measure with the
+  `[native]` timing line (it prints every 120 frames when native is on), and profile per thread
+  with `perf record` (the worker and band threads share the game's process name).
 
 ## Things not to assume
 
@@ -144,6 +203,11 @@ user chose to stay with the current toolchain for now.
 - `gamebios.dll` is needed. The lifter no longer uses it. The launcher still copies it.
 - The generated code matches the current pcrecomp commit. Updating pcrecomp requires
   a re-lift.
+- In native mode the game's own 1x writers are skipped. Anything that reads the game's 1x frame
+  back, or expects its polygons to be drawn there, gets the copy instead, and the frame shows black
+  wherever no polygon covered it.
+- The Linux worker and band threads and the virtual clock exist only on Linux. Do not assume the
+  Windows build has them.
 
 ## Credits and licensing
 
