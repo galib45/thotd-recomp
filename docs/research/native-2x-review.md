@@ -1,6 +1,7 @@
 # Native 2x: review of the plan, and a revised approach
 
-Review of `native-2x-plan.md` (as of section 3l). Evidence labels as before: **run**, **read**,
+Review of the native 2x plan (as of its section 3l; the plan itself was removed, see git history before the
+removal). Evidence labels as before: **run**, **read**,
 **inferred**. Nothing here has been built yet unless it says **run**.
 
 ## 1. What the current plan gets right

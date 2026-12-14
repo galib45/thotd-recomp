@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=THOTD Recomp
+Comment=The House of the Dead (1998), recompiled to a native program
+Categories=Game;
+Terminal=false
+# Replace the two paths below with the real ones, for example /home/you/thotd-recomp/build/linux/thotd_launcher.
+Exec=/path/to/thotd-recomp/build/linux/thotd_launcher
+Icon=thotd-recomp
+# The launcher's window identity (CUI's app_id): this file's name without ".desktop".
+StartupWMClass=thotd-recomp

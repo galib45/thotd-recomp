@@ -6,23 +6,41 @@ Guidance for AI coding agents working in this repository. Read it before changin
 
 A static recompilation of *The House of the Dead* (SEGA, 1998, Win32, Watcom C). The
 game's x86 code is lifted to C ahead of time and compiled into a native program.
-Linux is the working target; the Windows build exists but has never been run on
-Windows. The game binary and its data are never in the repository.
+Linux is the main target. The Windows build has run on the maintainer's Windows 11
+machine (windowed, native N x on). The game binary and its data are never in the repository.
 
 Parts:
-- **Lifter** (Python, `run_lift.py`, `scan_missing.py`, `seeds.py`, `tools/`), which
+- **Lifter** (Python, `scripts/lifter/`: `run_lift.py`, `scan_missing.py`, `seeds.py`, and
+  `exe_tools.py` and `patch_nocd.py`), which
   reads `work/thotd_nocd.exe` and writes `src/recomp/gen/` (about 877k lines, generated,
   gitignored, never committed).
 - **Runtime/host**: `src/linux/` (win32hle, SDL2), `src/windows/` (native32, DirectDraw
-  presenter), `src/common/` (shared logic, including `hotkeys.c`).
-- **Launcher** (`src/launcher/`): a CUI window that extracts the game from a disc image,
-  patches the exe, lifts, builds and launches. `pipeline.c` runs the steps on a worker
-  thread. `portal.c` is the xdg-desktop-portal file-chooser and colour-scheme client
-  (Linux only, libdbus).
+  presenter, input, GDI text), `src/common/` (the logic both hosts share: `hotkeys.c`, the native
+  renderer `nxcore.c`, the writers' capture `capcore.c`, the overlay and panel drawing `ovdraw.c`,
+  the replay harness `replaycore.c`, frame dumps `framedump.c`, the settings `hostmenu.h`/`hostpanel.h`).
+- **Launcher** (`src/launcher/`), "THOTD Recomp" in its window: extracts the game from a disc
+  image, patches the exe, lifts, builds for the chosen platform (Linux, Windows, WSL or
+  Android) and launches; it can stop the game. `pipeline.c` runs the steps on a worker
+  thread, `tools.c` finds the build tools, `config.c` remembers the paths and the target.
+  `portal.c` is the xdg-desktop-portal file-chooser and colour-scheme client (Linux only,
+  libdbus). The logo is `assets/logo.svg`; see "Icons (the logo)" under Build and run.
+- **Android app** (`android/`, `src/android/`): the game is in the APK (always: the build
+  packs the game folder), unpacked on the first start, then started. No launcher or import
+  on the phone. The controls are Compose (`Ui.kt`).
 - **Submodules**: `third_party/pcrecomp` (sp00nznet, the lifter and Win32 runtime) and
   `third_party/CUI` (yappologistic, the launcher's UI library).
-- **Docs**: `README.md` (for players), `docs/research/windows-zig-native32.md` (open
-  Windows memory-layout investigation, with probe sources in `docs/research/probes/`).
+- **Docs**: `README.md` (for players). `docs/research/` holds the investigation notes:
+  - `performance.md`: the frame-time profiles and the measurements the speed claims rest on.
+  - `native-2x-review.md`: the design of the native N x renderer (its writers, the worker, what is
+    not bit-exact). Referenced by the code.
+  - `windows-zig-native32.md`: the Windows memory-layout investigation and the test plan.
+  - `probes/`: the low-memory layout probes (`vq.c`, `mods.c`) that the Windows notes cite.
+  - `android-port-plan.md` and `android-cursor-report.md`: the Android port's plan and the touch
+    aiming measurements. `controls.c` cites both.
+  - `resolution-plan.md` and `texture-upscale-feasibility.md`: open ideas (widescreen and resolution
+    support; upscaling the game's textures offline). Not implemented.
+  Plans for dropped branches are removed (their history is in git); a note stays while the code or
+  another note cites it.
 
 ## Hard rules
 
@@ -30,41 +48,98 @@ Parts:
    this repeatedly. Work around pcrecomp in our own code (hooks such as
    `hle_screen_key_hook`, `hle_screen_frame_hook`, `hle_screen_confine`, shim
    registration order). If something needs a change there, propose it and wait for
-   approval. Update submodules only with `cmake --build build --target update_deps`,
+   approval. Update submodules only with `cmake --build build/linux --target update_deps` (any platform's folder),
    and only when asked.
 2. **Never commit or publish game files, generated C (`src/recomp/gen/`), `work/`,
-   `game/`, `build*/`, or disc images.** Check `git status` before any commit.
+   `game/`, `build/`, or disc images.** Check `git status` before any commit.
 3. **Do not run the full Recompile (lift and build) on the user's tree without asking.**
-   It rewrites generated files, `seeds.py` and `work/`. Earlier an interrupted run did
-   exactly that. Prefer targeted builds (`cmake --build build --target thotd_recomp`).
+   It rewrites generated files, `scripts/lifter/seeds.py` and `work/`. Earlier an interrupted run
+   did exactly that. Prefer targeted builds (`cmake --build build/linux --target thotd_recomp`).
 4. **Outward-facing or hard-to-reverse actions need approval**: pushing, publishing
    releases, installing system packages (`apt`, flatpak), installing Wine, changing
    the system's audio or input setup.
 5. Report outcomes faithfully. Say what was run, what was only compiled, and what was
-   never run (for example, the Windows build). Do not describe untested behaviour as
-   verified.
+   never run (for example, most of the Windows host features). Do not describe untested
+   behaviour as verified. A result the maintainer reports from their own run is "reported by
+   the maintainer", not something you ran.
 
 ## Build and run
 
-Single build folder `build/`, Ninja on both platforms. The default target is the
-launcher; the game is `thotd_recomp` and is excluded from the default build.
+One build folder per platform under `build/`, Ninja everywhere. Debug and release share a
+folder: configure it again with another `-DCMAKE_BUILD_TYPE`. The folders:
 
-```sh
-git submodule update --init --recursive        # after a fresh clone
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build build                            # build/thotd_launcher
-cmake --build build --target thotd_recomp      # the game (needs work/thotd_nocd.exe and src/recomp/gen/)
-./build/thotd_launcher                         # GUI: pick .cue, Recompile, Launch game
-./build/thotd_recomp                           # runs game/thotd.exe beside it (Linux)
-```
+| Folder | What | Made by |
+|---|---|---|
+| `build/linux` | native Linux | you (below) |
+| `build/wsl` | Linux under WSL | you (below) |
+| `build/windows` | Windows (x86 Native Tools prompt) | you (below) |
+| `build/android` | the APK | `python scripts/build_android.py` |
 
-Windows: configure and build only from an **x86 Native Tools Command Prompt for VS
-2022** (the game is 32-bit).
+The launcher configures and builds in the folder it runs from, so `build/<platform>/` holds
+the launcher and the recompiler beside each other. A folder made with another generator
+(for example Unix Makefiles) must be deleted first: CMake refuses to switch generators.
+
+Two CMake targets: `thotd_launcher` (the default) and `thotd_recomp` (the game; it needs the lift,
+`work/thotd_nocd.exe` and `src/recomp/gen/`, which the launcher's Recompile makes, or the lifter
+scripts by hand). After a fresh clone: `git submodule update --init --recursive`.
+
+### Which host builds which target
+
+| Host | Target | Folder | How |
+|---|---|---|---|
+| Linux | Linux | `build/linux` | `cmake -S . -B build/linux -G Ninja -DCMAKE_BUILD_TYPE=Release`, then `cmake --build build/linux [--target thotd_recomp]` |
+| Linux | Android | `build/android` | `python scripts/build_android.py --sdk <sdk> [--java <jdk>]` |
+| Windows | Windows | `build/windows` | `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build_windows.ps1 [-Target thotd_recomp] [-Config Debug] [-GenOpt ON\|OFF]` from any shell; or plain `cmake` from an x86 Native Tools prompt |
+| Windows | Linux (WSL) | `build/wsl` | inside WSL: `cmake -S . -B build/wsl -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build/wsl [--target thotd_recomp]`; from Windows: `wsl -e bash -lc 'cd /mnt/<drive>/<path> && ...'` |
+| Windows | Android | `build/android` | `python scripts\build_android.py --sdk <sdk> --java <jdk>` |
+| WSL | Linux | `build/wsl` | as Linux, in `build/wsl` (never share `build/linux` with a native Linux) |
+
+The launcher does the same per target (`src/launcher/pipeline.c`, `build_steps` and
+`android_build`): it lists only the targets its host can build (`available_targets` in
+`main.c`), and for Windows it calls `vcvarsall.bat x86` itself.
+
+Notes per target:
+- **Windows** is 32-bit only: the x86 environment (`-arch=x86`), never x64. CMake stops with a
+  message on x64. `build_windows.ps1` finds Visual Studio with `vswhere`; an agent shell can run it
+  directly (redirect its output to a file and read the file: PowerShell's stderr handling hides
+  lines otherwise). A running `thotd_launcher.exe` or `thotd_recomp.exe` locks the file, and the
+  link fails with LNK1104: ask the user to close it rather than killing it.
+- **WSL**: run the build inside WSL on the `/mnt/...` path of the same tree. The launcher writes
+  `build/wsl/step.sh` and runs it with `wsl -e bash -l`.
+- **Android**: `build_android.py` fetches SDL2 and SDL2_ttf, packs the game folder (`--game`,
+  default `game/`) into the APK, and runs Gradle (`assembleRelease`), which runs CMake with
+  `-DCMAKE_BUILD_TYPE=Release` and `-DPCRECOMP_GEN_OPT=ON` (`--no-gen-opt` passes OFF). The SDK needs
+  NDK 27.2.12479018, CMake 3.22.1 and platform 35; a JDK 17+. Install on a phone with
+  `adb install -r build/android/thotd.apk`.
+
+### Icons (the logo)
+
+`assets/logo.svg` is the logo. `uv run --with resvg-py python scripts/resize_logo.py` makes every
+generated icon from it, and the outputs are committed: `assets/launcher-logo.png` (the launcher's
+header), the Android icons and loading logo under `android/app/src/main/res/`, `assets/app.ico` (the
+Windows executables' icon, embedded by `assets/app.rc` as resource 1, which CUI's window also reads),
+`src/common/app_icon.h` (a 64 px RGBA array for the Linux game window; `src/linux/overlay.c` sets it),
+and `assets/linux/thotd-recomp.png` (the desktop entry's icon, with `assets/linux/thotd-recomp.desktop`).
+The Windows game window gets the icon from resource 1 in `ddraw_window.c`. The launcher's Linux window
+is matched to the `.desktop` file by its app ID, `thotd-recomp`. After changing the SVG, run the
+script and rebuild the executables; `src/common/app_icon.h` is generated, never edited.
+
+### PCRECOMP_GEN_OPT (the generated code optimised)
+
+pcrecomp compiles `src/recomp/gen/` at `/Od` or `-O0` unless `PCRECOMP_GEN_OPT` is ON, and that
+build is far too slow to play. CMakeLists.txt turns it ON by default in a new Release folder; an
+explicit `-DPCRECOMP_GEN_OPT=ON|OFF` wins, and a folder that cached OFF before keeps it until one is
+passed. The launcher has an "Optimise the recompiled code" box (saved as `gen_opt` in
+`launcher.conf`, on by default) and passes the switch on every configure. Changing it rebuilds all
+of the generated code: the optimised first build is long (tens of minutes). Debug folders stay
+unoptimised unless it is passed.
 
 Linux dependencies: clang or gcc, Ninja, CMake 3.20+, SDL2, SDL2_ttf, libx11-dev,
-libdbus-1-dev, uv with Python 3.12+ (lifter only).
+libdbus-1-dev, uv with Python 3.12+ (lifter only). Windows: Visual Studio 2022 or its Build Tools
+with the C++ x86 tools, CMake and Ninja (Visual Studio brings both), uv.
 
-`.clangd` points at `build/compile_commands.json`. Configure with Ninja first.
+`.clangd` points at `build/linux/compile_commands.json`; change it to `build/wsl` or
+`build/windows` as needed.
 
 ## Current state (as of the last session)
 
@@ -84,87 +159,116 @@ Working on Linux, verified by running:
   game's memory is not touched. Verified by running the game and taking screenshots.
   The frame hook now only counts frames for the FPS.
 
-Written, compile-checked with zig (`x86-windows-gnu`), not run on Windows:
-- `src/windows/ddraw_window.c`: F11 borderless fullscreen in the windowed presenter,
-  F10 overlay drawn into the DIB, Ctrl+G grab, and the shared FPS count. The exclusive
-  `--fullscreen` path has not been checked against these keys.
+Run on Windows (reported by the maintainer, Windows 11, MSVC Release with
+`PCRECOMP_GEN_OPT=ON`, the windowed presenter):
+- The game starts and plays in a window. With native N x on: a steady 60 frames/s. Without
+  native: 50 to 60 frames/s. Before `PCRECOMP_GEN_OPT` was on, the game was much slower.
+- So the memory layout works there with the current tree (256 KB main stack, the
+  `native32_hold_image` relaunch, the game on its own 16 MB thread). How native was switched on
+  (F9 panel or `THOTD_NATIVE`) and the scale were not recorded.
+- The launcher (MSVC build) runs, and Recompile builds the game. The maintainer reported a blank
+  window at start (the tool check) and console windows during Recompile; both were changed (the
+  check on a thread; the steps through `CreateProcess` with `CREATE_NO_WINDOW`). The changes are
+  compiled, not yet confirmed on Windows.
 
-Not verified on Windows at all. The open question is memory layout:
+Written, compiled with MSVC, not confirmed on Windows:
+- `src/windows/ddraw_window.c`: F11 borderless fullscreen, the F10 overlay and the F9 panel
+  (composed into the window's frame), Ctrl+G grab, F8 capture. The exclusive `--fullscreen` path
+  has not been checked. The host features are listed below.
+
+Memory layout notes (kept for reference):
 - The Windows build uses pcrecomp `native32`. It needs the game's image at
   `0x00400000` (the game has a relocation table, but the lifted code uses absolute
   addresses, so the image must not move).
 - Under Wine (GE-Proton 11-7 and 11-12), `0x00332000` to about `0x00430000` is always
   committed in a new process, so `0x00400000` is never free there. Build options
-  (`--stack`, `--image-base`, `--no-dynamicbase`) do not change this.
+  (`--stack`, `--image-base`, `--no-dynamicbase`) do not change this. Wine is still unsupported.
 - Upstream `sp00nznet/hotd-recomp` links `/STACK:0x1000000` and maps the image in
-  `main()`, with no process-start hold. Our tree uses a 256 KB stack and a relaunch
-  that holds the range. Our comment says a 16 MB stack takes `0x00400000`, which
-  contradicts upstream. Neither is verified on Windows.
-- The fix must be decided by running on a real Windows machine. See section 8 of
-  `docs/research/windows-zig-native32.md` for the test plan.
+  `main()`, with no process-start hold. Our tree's approach (above) is the one that has run;
+  upstream's has not been tried here. See `docs/research/windows-zig-native32.md`.
 
 Zig as a bundled Windows toolchain was explored. native32 compiles and links with
 `zig cc -target x86-windows-gnu -fms-extensions -fasm-blocks`, after a guard in
 pcrecomp's `native32.c` is relaxed. The guard change is not in the repository. The
 user chose to stay with the current toolchain for now.
 
-## Linux-only features (not on Windows yet)
+## Host features on Linux and Windows
 
-Everything listed here is in `src/linux/` (and the link flags in `CMakeLists.txt`). It was built
-and run on Linux, under Xvfb. **None of it is built or run on Windows.** Each item says what the
-Windows port needs. Port them one at a time, and mark each "not run" until it runs on a real
-Windows machine.
+The shared logic is in `src/common/`; each host adds its glue. On Linux all of it was built and run
+under Xvfb (re-checked after the move to `src/common/`: native 2x at about 60 game frames/s, the F10
+box and the F9 panel). **On Windows all of it is written and compiled with MSVC; only native N x has
+been confirmed (reported by the maintainer: a steady 60 frames/s).** Mark another Windows item "run"
+only after it ran on a real Windows machine. Everything on
+Windows is in the windowed presenter (the default); `--fullscreen` (DirectDraw's exclusive mode) has
+none of it, and Native stays off there.
 
-1. **Native N x re-rendering** (`src/linux/nxrender.c`; `THOTD_NATIVE=2|3|4`, or the F9 panel).
-   The five polygon writers (`sub_0058830D`, `sub_005894EC`, `sub_00589E40`, `sub_0058AB88`,
-   `sub_0058B5AC`) are wrapped at link time (`-Wl,--wrap=...`, CMakeLists.txt). Each call records
-   its polygon, then, in native mode, the game's own rasterizer is skipped and ours draws the
-   polygon at N x on a worker thread. The picture is shown in `overlay.c`'s present wrap.
-   Windows needs: an interception method that works with MSVC (the linker has no `--wrap`; plan:
-   compile the other files with `-Dsub_....=nx_sub_....` renames), and a way to show the picture:
-   the Windows presenter is `src/windows/ddraw_window.c` (a DIB and GDI), not SDL. The game there
-   uses real DirectDraw through `native32`, so the flip and palette hooks used on Linux
-   (`hle_dd_flip_hook`, `hle_dd_frame`) do not exist. Thread: `pthread` on Linux; Windows needs a
-   thread and a condition variable.
-2. **Host settings panel** (`src/linux/hostpanel.c`, `src/linux/hostmenu.c`, F9). Drawn inside the
-   game window by `overlay.c`, in the place of the F10 box, with the same font and corners. It is not
-   a second window. While it is open, an SDL event filter (`SDL_SetEventFilter`, installed by
-   `hp_install()`) takes the game window's keys and mouse off the queue, so the game gets no input
-   (checked on Xvfb: with the panel open, two F12 presses reached the game 0 times; with it closed, one
-   reached it). Up and Down move through the rows and the Close button; Left, Right, Enter and Space
-   change a row; Escape or F9 closes; a click on "<" or ">" changes a row, on a row's label selects
-   it, on Close closes. Settings: Window (windowed or fullscreen; windowed opens at the largest size
-   that fits), Native (off, 2x, 3x, 4x), and Filter (used only while Native is off; the panel says so).
-   The item text is a larger font, with a one-line description of the current option under each item in
-   a smaller font. Settings are saved to `$XDG_CONFIG_HOME/thotd-recomp/settings.conf` (or
-   `~/.config/...`) on every change and on F11, read at start-up, and applied at the first present (the
-   window must exist). `THOTD_NATIVE` still wins over the saved Native value.
-   Windows: the panel needs the same input filter (on Windows, the window procedure in
-   `ddraw_window.c`) and its drawing in the DIB. Not written yet.
-3. **Overlay text** (`src/linux/overlay.c`). The F10 overlay uses the system's
-   sans-serif font (found with `fc-match -f '%{file}' sans`, or `THOTD_OVERLAY_FONT=<file>`),
-   through SDL_ttf. The rounded translucent box is sized to its text. `THOTD_OVERLAY_FONT=bitmap`
-   selects the built-in 5x7 font, which lacks some letters. Windows still has the 5x7 font in
-   `src/windows/ddraw_window.c`; it needs a system font through GDI.
-4. **Deterministic replay** (`src/linux/replay.c`; `THOTD_REPLAY=<script>`, example in
-   `tools/replays/`). A virtual clock (`clock_gettime` and `time` wrapped with `--wrap`, advancing
-   1000/60 ms per shown frame) and scripted key and mouse events keyed to the frame count. Windows
-   gets its clock from pcrecomp's `GetTickCount` and `timeGetTime` shims, which are not wrapped;
-   the same approach needs those shims to read a virtual clock.
-5. **Reference frames and comparison** (`src/linux/framedump.c`: `THOTD_DUMP=<dir>`,
-   `THOTD_DUMP_EVERY=N`; `tools/frame_diff.py`). Needs nothing platform-specific beyond the
-   present hook.
-6. **One-frame capture and statistics** (`src/linux/capture.c`: `THOTD_CAPDIR=<dir>` with
-   `SIGUSR1`, and `THOTD_CAPLOG=1`; `tools/cap_render.py`, `tools/cap_tune.py`). `SIGUSR1` is a
-   POSIX signal and needs a Windows equivalent (for example a hotkey).
-7. **Call trace** (`src/linux/calltrace.c`: `--calltrace FILE`). Needs a `-DRECOMP_TRACE` build;
-   use a separate folder such as `build-trace/` (gitignored). pcrecomp's own `recomp_trace.c`
-   includes `<windows.h>` at the top and does not build on Linux, so the Linux version is ours.
+1. **Native N x re-rendering** (`src/common/nxcore.c`; `THOTD_NATIVE=2|3|4`, or the F9 panel). The
+   five polygon writers (`sub_0058830D`, `sub_005894EC`, `sub_00589E40`, `sub_0058AB88`,
+   `sub_0058B5AC`) go through `cap_writer` (`src/common/capcore.c`): each call records its polygon,
+   then, in native mode, the game's own rasterizer is skipped and ours draws the polygon at N x on a
+   worker thread with band threads (`src/common/hostthread.h`: pthreads, or SRW locks and condition
+   variables).
+   Linux: `-Wl,--wrap=...` (CMakeLists.txt) into `src/linux/capture.c`; the flip is
+   `hle_dd_flip_hook` (`src/linux/nxrender.c`); the picture is an SDL texture drawn in `overlay.c`'s
+   present wrap.
+   Windows: the generated files that call a writer but do not define it are compiled with
+   `-Dsub_X=nx_sub_X` (CMakeLists.txt finds the defining file by its definition line; today
+   `recomp_0025.c`), so the calls reach `src/windows/writers.c`. The flip is `s1_Flip` in
+   `src/windows/ddraw_window.c`, which hands the frame to `nx_flip`, and `show_frame` draws the newest
+   picture with `StretchDIBits` (nearest). Run there (reported): a steady 60 frames/s. Unchecked:
+   that the picture matches Linux's pixel for pixel; the cost at 4x specifically.
+2. **Host settings panel** (F9; layout and hit test in `src/common/ovdraw.c`, settings in
+   `hostmenu.c` and input in `hostpanel.c` per host). Drawn inside the game window, in the place of the
+   F10 box. Up and Down move through the rows and the Close button; Left, Right, Enter and Space change
+   a row; Escape or F9 closes; a click on "<" or ">" changes a row, on a row's label selects it, on
+   Close closes. Settings: Window, Native (off, 2x, 3x, 4x), Filter (used only while Native is off).
+   `THOTD_NATIVE` wins over the saved Native value.
+   Linux: an SDL event filter takes the game's keys and mouse while it is open (checked on Xvfb: with
+   the panel open, two F12 presses reached the game 0 times). Saved to
+   `$XDG_CONFIG_HOME/thotd-recomp/settings.conf` (or `~/.config/...`).
+   Windows: the window procedure gives the panel the window's keys and clicks and does not pass them
+   on; the game's other input is blocked in `src/windows/input.c` (native32's synthetic DirectInput
+   switched on while the panel is open, `GetAsyncKeyState` and `GetKeyboardState` answering no key,
+   the gun keeping its last position, the game's `ClipCursor` ignored). Escape, and Enter or Space on
+   Close, act on key release, and clicks on release, so the game does not find them held after the
+   panel closes. Window is F11's borderless full screen; Filter is nearest or smooth (GDI
+   `COLORONCOLOR` or `HALFTONE`). Saved to `%APPDATA%\thotd-recomp\settings.conf`. Unchecked there:
+   whether DirectInput's buffered data (if the game reads `GetDeviceData`) delivers keys pressed
+   while the panel was open after it closes.
+3. **Overlay text** (`src/common/ovdraw.c`, the font per host). The rounded translucent box is sized
+   to its text. Linux: the system's sans-serif font through SDL_ttf (`fc-match`, or
+   `THOTD_OVERLAY_FONT=<file>`). Windows: the system's message font (Segoe UI) through GDI,
+   grey-scale antialiased (`src/windows/ovtext.c`; `THOTD_OVERLAY_FONT=<face name>`). Both:
+   `THOTD_OVERLAY_FONT=bitmap` selects the built-in 5x7 font, which lacks some letters. On Windows the
+   window's frame is composed off screen and copied in one `BitBlt` (`show_frame`).
+4. **Deterministic replay** (`src/common/replaycore.c`; `THOTD_REPLAY=<script>`; the example
+   scripts were in `tools/replays/`, removed from the tree, see git history). A virtual clock advancing
+   1000/60 ms per shown frame, and scripted key and mouse events keyed to the frame count. Script keys
+   are SDL scancodes on both hosts.
+   Linux: `clock_gettime` and `time` wrapped with `--wrap`; events pushed to SDL's queue.
+   Windows (`src/windows/input.c`): the game's `GetTickCount` and `timeGetTime` imports redirected
+   (`native32_redirect`); keys and mouse through native32's synthetic DirectInput, the gun and
+   `GetAsyncKeyState` from the script's state; motion coordinates are the game's 640x480 picture.
+   Keys missing from the scancode table are skipped with a message. The game's multimedia timer
+   (`timeSetEvent`) stays real time on Windows.
+5. **Reference frames** (`src/common/framedump.c`: `THOTD_DUMP=<dir>`, `THOTD_DUMP_EVERY=N`;
+   `tools/frame_diff.py`, removed from the tree, see git history). Linux: the frame hook. Windows: each
+   present of the windowed presenter.
+6. **One-frame capture and statistics** (`src/common/capcore.c`: `THOTD_CAPDIR=<dir>`, and
+   `THOTD_CAPLOG=1`; `tools/cap_render.py`, `tools/cap_tune.py`, removed from the tree, see git
+   history). Armed by `SIGUSR1` on Linux, by F8 on Windows (only when `THOTD_CAPDIR` is set).
+7. **Call trace** (`--calltrace FILE`). Needs a build configured with `-DRECOMP_TRACE=ON` (CMakeLists.txt
+   now passes it to the compiler; before, the option was documented but not read). It rebuilds the
+   whole lift; configure again without it afterwards. Linux: `src/linux/calltrace.c` (pcrecomp's
+   `recomp_trace.c` includes `<windows.h>`). Windows: pcrecomp's `recomp_trace.c`, whose options
+   `main()` now passes on. Neither trace build has been built since the option was added.
+8. **Watcom sections** (`src/linux/watcom_sections.c`). Linux only, and not needed on Windows:
+   native32 sizes a section by `SizeOfRawData` when `VirtualSize` is 0 (`sec_size` in `native32.c`).
 
-Checklist for the Windows port, in order: (a) the link-time or compile-time interception of the
-writers, (b) showing the native picture in `ddraw_window.c`, (c) the thread, (d) the system font
-through GDI, (e) the F9 panel, (f) the captures and the replay clock. Run each on a Windows machine
-before calling it done.
+Windows checks still to do (the game start and native N x are done): F10 (the font); F9 (the
+panel, its keys and clicks, the game gets no input while it is open, the settings file in
+`%APPDATA%`); each native scale and the `[native]` timing line; F11 and Ctrl+G; then `THOTD_DUMP`,
+F8 with `THOTD_CAPDIR`, and a replay; last, `--fullscreen`.
 
 ## Conventions
 
@@ -208,7 +312,8 @@ before calling it done.
 
 ## Things not to assume
 
-- The Windows build behaves like the MSVC build. It has not been run.
+- A Windows feature works because the game runs on Windows. Only native N x and the frame rate
+  were reported; the rest of the list above is unchecked there.
 - The zig toolchain works end to end. Only compile and link were checked.
 - `thotd.exe` on disc equals `work/thotd_nocd.exe` except for the CD check. Only the
   two bytes the patch changes are known.
@@ -218,8 +323,8 @@ before calling it done.
 - In native mode the game's own 1x writers are skipped. Anything that reads the game's 1x frame
   back, or expects its polygons to be drawn there, gets the copy instead, and the frame shows black
   wherever no polygon covered it.
-- The Linux worker and band threads and the virtual clock exist only on Linux. Do not assume the
-  Windows build has them.
+- The Windows build's virtual clock and input blocking behave like Linux's. They are written and
+  compiled, not run. (The worker and band threads ran, as native N x ran.)
 
 ## Credits and licensing
 

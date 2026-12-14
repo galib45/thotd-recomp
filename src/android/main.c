@@ -6,10 +6,9 @@
  * only does what Android needs first:
  *   - stdout and stderr go nowhere in an app, so both are piped into logcat
  *     (tag "thotd"); every [host], [screen], [native] line stays readable there.
- *   - the launcher: the host's screens are Compose (android/.../Ui.kt). This waits for its
- *     requests (bridge.c): an import of the player's .cue/.bin (import.c), Play, or Quit. The
- *     game's files are, in order: packed in the APK (--with-data, bundle.c), an earlier import
- *     (<internal>/game), or <app external files>/game (scripts/android_push_game.sh).
+ *   - the game's data: packed in the APK by scripts/build_android.py, unpacked into the app's
+ *     internal storage on the first start (bundle.c, with its progress on the loading screen).
+ *     The game then starts by itself: there is no launcher on the phone.
  *   - the settings go to the app's internal files folder, and the overlay uses a
  *     system font: both through the environment variables the Linux host already
  *     reads (XDG_CONFIG_HOME, THOTD_OVERLAY_FONT), so the shared files are unchanged.
@@ -22,9 +21,8 @@
 #include <string.h>
 #include <unistd.h>
 
-#include "bundle.h"
-#include "import.h"
 #include "bridge.h"
+#include "bundle.h"
 
 int thotd_host_main(int argc, char **argv);   /* src/linux/main.c */
 
@@ -65,7 +63,6 @@ int main(int argc, char *argv[]) {
     (void)argc, (void)argv;
     log_to_logcat();
 
-    const char *ext = SDL_AndroidGetExternalStoragePath();
     const char *internal = SDL_AndroidGetInternalStoragePath();
     if (!internal) {
         fprintf(stderr, "[android] no internal files folder: %s\n", SDL_GetError());
@@ -87,43 +84,18 @@ int main(int argc, char *argv[]) {
             if (file_exists(fonts[i])) { setenv("THOTD_OVERLAY_FONT", fonts[i], 1); break; }
     }
 
-    /* Where the game's files are, in order: packed in the APK (--with-data: unpacked now, with
-     * its progress on the launcher), an earlier import, the folder android_push_game.sh fills. */
-    char exe[1100], game_dir[1100], err[600] = "", pushed[1100];
-    snprintf(pushed, sizeof pushed, "%s/game/thotd.exe", ext ? ext : "/nonexistent");
-    const char *note = "";
-    int ready = 0;
+    /* The game's data, unpacked from the APK on the first start. */
+    char game_dir[1100], exe[1200], err[600] = "";
     int b = bundle_prepare(internal, game_dir, sizeof game_dir, err, sizeof err);
-    if (b > 0) {
-        snprintf(exe, sizeof exe, "%s/thotd.exe", game_dir), ready = 1;
-        note = "The game's data came with this APK.";
-    } else if (import_done(internal)) {
-        snprintf(exe, sizeof exe, "%s/game/thotd.exe", internal), ready = 1;
-        note = "Imported from your disc image.";
-    } else if (file_exists(pushed)) {
-        snprintf(exe, sizeof exe, "%s", pushed), ready = 1;
-        note = "From the game folder copied to the device.";
-    } else {
-        note = b < 0 ? err : "Import your disc image (.cue and .bin) to play.";
-    }
-
-    /* The launcher (Compose, Ui.kt): the game starts when Play is pressed, as on the desktop. */
-    bridge_launcher(ready, note);
-    for (;;) {
-        char arg[1100];
-        int r = bridge_wait_request(arg, sizeof arg);
-        if (r == REQ_QUIT) return 0;
-        if (r == REQ_IMPORT) {
-            err[0] = 0;
-            int ok = import_disc(internal, arg, err, sizeof err) == 0;
-            if (ok) snprintf(exe, sizeof exe, "%s/game/thotd.exe", internal), ready = 1;
-            else fprintf(stderr, "[android] import failed: %s\n", err);
-            bridge_import_done(ok, err);
-            if (ok) bridge_launcher(1, "Imported from your disc image.");
-        } else if (r == REQ_PLAY && ready) {
-            if (file_exists(exe)) break;
-            bridge_launcher(0, "The game's files are incomplete (thotd.exe is missing): import again.");
-            ready = 0;
+    snprintf(exe, sizeof exe, "%s/thotd.exe", game_dir);
+    if (b < 0 || (b == 0) || !file_exists(exe)) {
+        const char *msg = b < 0 ? err
+            : "This build has no game data. Rebuild it with the game folder: python scripts/build_android.py";
+        fprintf(stderr, "[android] %s\n", msg);
+        bridge_failed(msg);
+        for (;;) {                                /* the message stays on screen until the app is closed */
+            SDL_PumpEvents();
+            SDL_Delay(200);
         }
     }
 

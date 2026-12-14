@@ -1,4 +1,5 @@
-# clangd reads the compile commands CMake writes for the build folder.
-# Configure first:  cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+# clangd reads the compile commands CMake writes for the build folder (build/linux here; use
+# build/wsl or build/windows by changing the line below). Configure first:
+#   cmake -S . -B build/linux -G Ninja -DCMAKE_BUILD_TYPE=Release
 CompileFlags:
-  CompilationDatabase: build
+  CompilationDatabase: build/linux

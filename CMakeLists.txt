@@ -1,12 +1,17 @@
 # =============================================================================
 # thotd - The House of the Dead (1998): the launcher and the static recompilation.
 #
-# One build folder for both, Ninja on Windows and Linux:
+# One build folder per platform, Ninja everywhere. Debug and release share a folder: configure
+# again with another -DCMAKE_BUILD_TYPE. Folders:
+#   build/linux    a native Linux build        build/wsl      the same, under WSL
+#   build/windows  the Windows build           build/android  the Android APK (scripts/build_android.py)
 #
-#   cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-#   cmake --build build                          # the launcher (the default target)
-#   ./build/thotd_launcher                       # Windows: build\thotd_launcher.exe
-#   cmake --build build --target thotd_recomp    # the game's recompiled build (the launcher does this too)
+#   cmake -S . -B build/linux -G Ninja -DCMAKE_BUILD_TYPE=Release
+#   cmake --build build/linux                          # the launcher (the default target)
+#   ./build/linux/thotd_launcher                       # Windows: build\windows\thotd_launcher.exe
+#   cmake --build build/linux --target thotd_recomp    # the game's recompiled build (the launcher does this too)
+#
+# The launcher configures and builds in the folder it runs from, so it lands beside it.
 #
 # The launcher runs the recompile steps (extract, patch, lift, build) itself.
 #
@@ -34,7 +39,7 @@ file(TO_CMAKE_PATH "${THOTD_ROOT_DIR}" THOTD_ROOT_DIR)
 set(PCRECOMP "${CMAKE_SOURCE_DIR}/third_party/pcrecomp")   # a plain variable: a cached old path would win over this line
 set(RECOMP32 "${PCRECOMP}/runtime/recomp32")
 
-# Android (android/, scripts/build_android.sh): only the game, as libmain.so for SDL's
+# Android (android/, scripts/build_android.py): only the game, as libmain.so for SDL's
 # activity. The launcher, CUI and the lifter stay on the desktop.
 if(ANDROID)
     set(THOTD_ANDROID ON)
@@ -63,11 +68,19 @@ add_executable(thotd_launcher
     src/launcher/main.c           # the window
     src/launcher/pipeline.c       # the recompile steps and the game launch, on a worker thread
     src/launcher/disc.c           # the disc image reader (also used by the steps)
+    src/launcher/config.c         # the remembered paths and target
+    src/launcher/tools.c          # the build tools found on this machine
 )
 target_include_directories(thotd_launcher PRIVATE src/launcher)
 target_compile_definitions(thotd_launcher PRIVATE THOTD_ROOT="${THOTD_ROOT_DIR}")
 target_link_libraries(thotd_launcher PRIVATE cui::cui Threads::Threads)
 cui_app_target(thotd_launcher)   # Windows: no console window
+if(WIN32)
+    # The executable's icon (assets/app.rc: assets/app.ico, made from assets/logo.svg). RC is enabled
+    # here only on Windows: a Linux host has no resource compiler.
+    enable_language(RC)
+    target_sources(thotd_launcher PRIVATE assets/app.rc)
+endif()
 
 if(UNIX AND NOT APPLE)
     # The desktop's file chooser and colour scheme, through xdg-desktop-portal (D-Bus).
@@ -101,6 +114,11 @@ set(COMMON_SOURCES
     src/common/gamebios.c
     src/common/cdmusic.c         # the CD music: the game's MCI command strings, from Music\TrackNN.wav
     src/common/hotkeys.c         # F11 fullscreen, F10 overlay (FPS), Ctrl+G mouse grab: state and text
+    src/common/nxcore.c          # native N x: the polygons recorded, rasterized on a worker thread
+    src/common/capcore.c         # the renderer writers' wrapper, statistics and one-frame capture
+    src/common/framedump.c       # THOTD_DUMP=<folder>: the game's own frames, for pixel comparisons
+    src/common/replaycore.c      # THOTD_REPLAY=<script>: the script and the virtual clock
+    src/common/ovdraw.c          # the F10 box and the F9 panel, drawn into a buffer each host shows
 )
 
 if(WIN32)
@@ -115,7 +133,13 @@ if(WIN32)
         src/windows/main.c           # boot: find the exe, native32 map / bind / run
         src/windows/gamebios.c       # gamebios.dll's four imports as native32 shims
         src/windows/display.c        # the desktop's display mode, put back on exit
-        src/windows/ddraw_window.c   # --windowed: the exclusive 640x480x8 in a window
+        src/windows/ddraw_window.c   # --windowed: the exclusive 640x480x8 in a window; the frame, N x, F10, F9
+        src/windows/input.c          # the game's input: blocked under the F9 panel, or THOTD_REPLAY's
+        src/windows/ovtext.c         # the F10 box's and the F9 panel's text, in the system font (GDI)
+        src/windows/hostmenu.c       # the host's settings (window, native scale, filter), saved in %APPDATA%
+        src/windows/hostpanel.c      # F9: the settings panel's state and keys
+        src/windows/writers.c        # the renderer writers' entry points (nx_sub_*, see below)
+        assets/app.rc               # the executable's icon
         ${COMMON_SOURCES}
         ${NATIVE32}/native32.c       # #includes eh32.c (recomp_eh_*), seh32.c, ...
         ${RECOMP32}/image_loader.c
@@ -169,7 +193,7 @@ else()
         src/linux/hostpanel.c        # F9: the host settings panel, drawn in the game window (input by an event filter)
         src/linux/overlay.c          # the F10 overlay, drawn by a wrap of SDL_RenderPresent (see the link option below)
         src/linux/watcom_sections.c  # Watcom section-data fix, run after pcrecomp's PE map
-        src/linux/calltrace.c        # --calltrace FILE (live with -DRECOMP_TRACE; pcrecomp's recomp_trace.c is Windows-only)
+        src/linux/calltrace.c        # --calltrace FILE (live with -DRECOMP_TRACE=ON; pcrecomp's recomp_trace.c is Windows-only)
         src/linux/framedump.c        # THOTD_DUMP=<folder>: the game's own frames, for pixel comparisons
         src/linux/replay.c           # THOTD_REPLAY=<script>: virtual clock and scripted input (deterministic runs)
         src/linux/capture.c          # the renderer writers' records (link-time wrap; THOTD_CAPLOG=1 logs)
@@ -179,10 +203,10 @@ else()
     )
 
     if(THOTD_ANDROID)
-        # SDL2 and SDL2_ttf from source (scripts/build_android.sh passes the folders), both
+        # SDL2 and SDL2_ttf from source (scripts/build_android.py passes the folders), both
         # shared: SDL's Java activity loads libSDL2.so, libSDL2_ttf.so, then libmain.so.
         if(NOT SDL2_SRC OR NOT SDL2_TTF_SRC)
-            message(FATAL_ERROR "Android: set SDL2_SRC and SDL2_TTF_SRC (scripts/build_android.sh does)")
+            message(FATAL_ERROR "Android: set SDL2_SRC and SDL2_TTF_SRC (scripts/build_android.py does)")
         endif()
         set(SDL_SHARED ON CACHE BOOL "" FORCE)
         set(SDL_STATIC OFF CACHE BOOL "" FORCE)
@@ -198,9 +222,8 @@ else()
         configure_file("${SDL2_TTF_SRC}/SDL_ttf.h" "${CMAKE_BINARY_DIR}/ttfinc/SDL2/SDL_ttf.h" COPYONLY)
 
         add_library(thotd_recomp SHARED
-            src/android/main.c       # SDL_main: the game folder, logcat, then the Linux boot
-            src/android/bundle.c     # --with-data: the game data packed in the APK, unpacked on the first start
-            src/android/import.c     # otherwise: the game read from the player's .cue/.bin (file picker)
+            src/android/main.c       # SDL_main: unpacks the game, logcat, then the Linux boot
+            src/android/bundle.c     # the game data packed in the APK, unpacked on the first start
             src/android/bridge.c     # the Compose screens (android/.../Ui.kt) and the native side (JNI)
             src/android/audio_mix.c  # the CD music mixed into the effects device (SDL2 on Android plays one)
             src/android/controls.c   # the on-screen joystick and buttons as the game's mouse and keys
@@ -215,8 +238,7 @@ else()
             "${CMAKE_BINARY_DIR}/sdl2/include"           # <SDL2/SDL.h> (SDL copies its headers here)
             "${CMAKE_BINARY_DIR}/ttfinc"
             src/launcher                                  # disc.h
-            src/android                                   # controls.h (hotkeys.c)
-            src/linux)                                    # hostpanel.h, hostmenu.h (src/android)
+            src/android)                                  # controls.h (hotkeys.c)
         target_link_libraries(thotd_recomp PRIVATE SDL2::SDL2 SDL2_ttf log android m)
         # 16 KB page devices (Android 15+) need 16 KB-aligned segments. The audio device's
         # open goes to src/android/audio_mix.c, which adds the CD music to its callback.
@@ -249,9 +271,49 @@ else()
         -Wl,--wrap=sub_0058AB88 -Wl,--wrap=sub_0058B5AC)
 endif()
 
-# The lifted code (src/recomp/gen), compiled unoptimised, and the project's own include folders.
+# The lifted code (src/recomp/gen) is compiled unoptimised unless PCRECOMP_GEN_OPT is on, and that
+# is what makes the game slow. A Release folder optimises it by default: the first build of the
+# generated code then takes a long time, after that only changed files rebuild. Debug stays fast to
+# build. -DPCRECOMP_GEN_OPT=ON/OFF on the command line wins (the launcher passes it on every
+# configure, from its "Optimise the recompiled code" box). A folder configured before this default
+# existed may have OFF cached: pass -DPCRECOMP_GEN_OPT=ON once.
+if(CMAKE_BUILD_TYPE STREQUAL "Release" AND NOT DEFINED CACHE{PCRECOMP_GEN_OPT})
+    set(PCRECOMP_GEN_OPT ON CACHE BOOL "optimise the generated C (slow to compile)")
+endif()
+
+# The lifted code (src/recomp/gen), and the project's own include folders.
 include(${PCRECOMP}/cmake/pcrecomp_gen.cmake)
 pcrecomp_gen_sources(thotd_recomp)
+
+# The renderer writers on Windows. MSVC's linker has no --wrap, so each generated file that calls
+# a writer but does not define it is compiled with sub_X renamed to nx_sub_X: its calls, and the
+# dispatch table's entries, reach src/windows/writers.c, which calls the original. The file that
+# defines the writers keeps their names (a call inside it is not wrapped, as with --wrap). The
+# definers are found by their definition line, so a new lift that moves them still works.
+if(WIN32)
+    set(THOTD_WRITERS sub_0058830D sub_005894EC sub_00589E40 sub_0058AB88 sub_0058B5AC)
+    set(_renames "")
+    foreach(_w ${THOTD_WRITERS})
+        list(APPEND _renames "${_w}=nx_${_w}")
+    endforeach()
+    set(_renamed 0)
+    foreach(_src ${PCRECOMP_GEN_SOURCES})
+        file(STRINGS "${_src}" _defines REGEX "^void sub_(0058830D|005894EC|00589E40|0058AB88|0058B5AC)\\(void\\) {")
+        if(NOT _defines)
+            set_property(SOURCE "${_src}" APPEND PROPERTY COMPILE_DEFINITIONS ${_renames})
+            math(EXPR _renamed "${_renamed} + 1")
+        endif()
+    endforeach()
+    message(STATUS "thotd_recomp: the renderer writers' calls renamed in ${_renamed} generated files")
+endif()
+
+# A trace build (-DRECOMP_TRACE=ON): the lifted code calls recomp_trace_enter at every function
+# entry, for --calltrace FILE (src/linux/calltrace.c; pcrecomp's recomp_trace.c on Windows). It
+# changes every generated file, so the whole lift rebuilds; configure again without it after.
+option(RECOMP_TRACE "build the lifted code with the call-trace hooks (--calltrace)" OFF)
+if(RECOMP_TRACE)
+    target_compile_definitions(thotd_recomp PRIVATE RECOMP_TRACE)
+endif()
 
 target_include_directories(thotd_recomp PRIVATE
     src

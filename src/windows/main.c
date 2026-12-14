@@ -20,10 +20,19 @@
  * the desktop's mode and the other windows' places are read before the game
  * runs and put back on the way out (display.c), however the run ends.
  *
- * Arguments: [--windowed | --fullscreen] [path\to\thotd_nocd.exe]
+ * Arguments: [--windowed | --fullscreen] [--calltrace FILE ...] [path\to\thotd_nocd.exe]
+ *   --calltrace and pcrecomp's other trace options (recomp_trace.c) need a build configured with
+ *   -DRECOMP_TRACE=ON; otherwise they are read and say so.
  * Environment:
  *   THOTD_FULLSCREEN=1      as --fullscreen (THOTD_WINDOWED=0 too)
  *   THOTD_TRACE_IMPORTS=1   log every import the game calls, with its result
+ *   THOTD_NATIVE=<N>        the polygons re-rendered at N x (2..4; 1: the timing line only)
+ *   THOTD_DUMP=<folder>     every Nth frame's 8-bit picture (THOTD_DUMP_EVERY, default 60)
+ *   THOTD_CAPDIR=<folder>   F8 writes the next frame's polygons and pixels there
+ *   THOTD_REPLAY=<script>   a virtual clock and scripted input (src/windows/input.c)
+ *   THOTD_OVERLAY_FONT=     the F10 box's and the F9 panel's font: a face name, or "bitmap"
+ * The windowed presenter (the default) has the host keys, the F9 panel, Native and the F10 box;
+ * under --fullscreen the game owns the display and none of them is there.
  */
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -35,17 +44,23 @@
 
 #include "native32.h"
 #include "recomp_types.h"
+#include "recomp_trace.h"
 #include "game_files.h"
 #include "display.h"
 #include "cdmusic.h"
 #include "ddraw_window.h"
+#include "capcore.h"
+#include "framedump.h"
+#include "hostmenu.h"
+#include "nxcore.h"
+#include "winhost.h"
 
 #define GAME_BASE 0x00400000u
 
 extern native32_shim_t gamebios_shims_win[];   /* gamebios.c */
 extern const int gamebios_shim_count;
 extern int native32_trace_native;              /* native32's per-call log */
-extern const uint32_t recomp_entry_va;         /* the lifted image's entry point (generated: run_lift.py) */
+extern const uint32_t recomp_entry_va;         /* the lifted image's entry point (generated: scripts/lifter/run_lift.py) */
 
 /* The lifted code's fallbacks (generated dispatch first, then these). */
 recomp_func_t recomp_lookup_manual(uint32_t va) { (void)va; return NULL; }
@@ -180,9 +195,13 @@ static void shim_windowed_direct_draw_create(void) {
  * the Windows build shows through real DirectDraw, so its Flip is the only
  * place that sees what the player does. Menus are cheap; gameplay is the number
  * that matters. */
+static int g_windowed;
 static void present_trace(void *surface, int version) {
     (void)surface;
     (void)version;
+    /* Under --fullscreen the windowed presenter does not run, so the replay's frames are counted
+     * here (windowed, ddraw_window.c counts them). */
+    if (!g_windowed) in_frame();
     static int on = -1;
     static uint64_t start, last;
     static unsigned frames, worst_ms;
@@ -238,6 +257,8 @@ int main(int argc, char **argv) {
     if (getenv("THOTD_FULLSCREEN") && strcmp(getenv("THOTD_FULLSCREEN"), "0")) windowed = 0;
     const char *exe_arg = NULL;
     for (int i = 1; i < argc; i++) {
+        int t = recomp_trace_arg(argc, argv, i);   /* --calltrace FILE and the other trace options */
+        if (t) { i += t - 1; continue; }
         if (!_stricmp(argv[i], "--windowed")) windowed = 1;
         else if (!_stricmp(argv[i], "--fullscreen")) windowed = 0;
         else if (!exe_arg) exe_arg = argv[i];
@@ -306,7 +327,7 @@ int main(int argc, char **argv) {
         fprintf(stderr, "[host] cannot enter %s (continuing)\n", g_game_dir);
 
     /* -cd_nocheck: the game's own switch, which skips its search for the CD. The
-     * files are on disk; the lifted exe's CD check is patched too (tools/patch_nocd.py),
+     * files are on disk; the lifted exe's CD check is patched too (scripts/lifter/patch_nocd.py),
      * but the second check, which looks for a file on the drive, needs this. */
     native32_set_command_line("thotd.exe -cd_nocheck");
     native32_trace_native = getenv("THOTD_TRACE_IMPORTS") != NULL;
@@ -317,6 +338,20 @@ int main(int argc, char **argv) {
     if (windowed && !ddw_install()) {
         fprintf(stderr, "[host] windowed DirectDraw unavailable: full screen\n");
         windowed = 0;
+    }
+
+    /* The host's features. Native N x, the F9 panel and the F10 box are drawn by the windowed
+     * presenter; under the exclusive full screen nothing would show the N x picture, and the game's
+     * own writers must keep drawing, so Native stays off there. */
+    g_windowed = windowed;
+    framedump_init();                  /* THOTD_DUMP=<folder> */
+    if (cap_enabled()) fprintf(stderr, "[capture] armed by F8; output in %s\n", getenv("THOTD_CAPDIR"));
+    if (windowed) {
+        hm_load();                     /* the saved settings, applied at the first present */
+        nx_init();                     /* THOTD_NATIVE=<N> */
+        fprintf(stderr, "[keys] F11 fullscreen, F10 overlay (FPS), F9 host settings panel, Ctrl+G mouse grab\n");
+    } else if (getenv("THOTD_NATIVE")) {
+        fprintf(stderr, "[native] off: --fullscreen has no presenter of ours to show it\n");
     }
 
     uint32_t span = native32_map(exe, GAME_BASE);
@@ -335,6 +370,7 @@ int main(int argc, char **argv) {
     native32_redirect("MoveFileA", (void *)rf_move_file_a);
     native32_redirect("mmioOpenA", (void *)rf_mmio_open_a);
     native32_redirect("mciSendStringA", (void *)mci_send_string_a);
+    in_install();   /* the input the game sees: the F9 panel's block, THOTD_REPLAY (input.c) */
 
     /* The CD music: Music\TrackNN.wav beside the game's exe (the launcher makes them). */
     {
@@ -370,7 +406,7 @@ int main(int argc, char **argv) {
      * table (.idata at 0x01390000): the gameplay freeze. The main thread has a
      * small stack (/STACK in CMakeLists.txt, below 0x00400000); this thread's
      * stack is reserved now, after the image is mapped, so it cannot land there. */
-    /* The code that runs is the lifted build's: its entry point (run_lift.py),
+    /* The code that runs is the lifted build's: its entry point (scripts/lifter/run_lift.py),
      * not this exe's. A different exe still runs, for its resources; say so. */
     g_entry = recomp_entry_va;
     if (GAME_BASE + entry_rva != g_entry)

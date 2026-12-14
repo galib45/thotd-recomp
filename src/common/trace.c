@@ -2,7 +2,7 @@
  * trace.c - host-side setjmp/longjmp trace for the Watcom runtime pair
  * (IMPLEMENTATION_PLAN.md T1). Gated by THOTD_TRACE_SJ; zero cost when unset.
  *
- * The two stubs are found by run_lift.py from the image (exe_tools
+ * The two stubs are found by scripts/lifter/run_lift.py from the image (exe_tools
  * find_watcom_setjmp; disc build: setjmp 0x005796F4, longjmp 0x00579733).
  * The longjmp's body is replaced by thotd_watcom_longjmp, which calls the
  * trace hooks below. Guest memory is read with MEM32, never written.

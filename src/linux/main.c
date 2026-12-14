@@ -31,7 +31,7 @@
 #include "trace.h"
 #include "cdmusic.h"
 
-extern const uint32_t recomp_entry_va;   /* the lifted image's entry point (generated: run_lift.py) */
+extern const uint32_t recomp_entry_va;   /* the lifted image's entry point (generated: scripts/lifter/run_lift.py) */
 void hk_linux_install(void);              /* hotkeys.c: F11, F10 and Ctrl+G */
 
 /* The CD music host (music.c). Its mciSendStringA shim is in music_shims. */
@@ -143,7 +143,7 @@ int main(int argc, char **argv) {
     uint32_t args[2];
     args[0] = 1;
     args[1] = hle_guest_strdup("thotd.exe");
-    /* The code that runs is the lifted build's: its entry point (run_lift.py). The
+    /* The code that runs is the lifted build's: its entry point (scripts/lifter/run_lift.py). The
      * exe loaded above is for its resources; a different build still runs. */
     if (exe.entry != recomp_entry_va)
         fprintf(stderr, "[host] %s is not the build the code was lifted from (its entry %08X, the lifted %08X): "

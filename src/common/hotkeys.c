@@ -6,6 +6,19 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "recomp_types.h"           /* MEM32: the game's memory, on either runtime */
+
+/* The players' scores: the per-player records at 0xD9F058 + p * 0xCC hold the score at +0xC. The
+ * arcade ranking compares it (0x4B4C0C) and game over copies it into the high-score entries
+ * (0x44D119: 0xD9F064 to 0xC72380, 0xD9F130 to 0xC7239C). This disc build's addresses. */
+#define VA_SCORE_P1 0xD9F064u
+#define VA_SCORE_STRIDE 0xCCu
+
+int hk_score(int player) {
+    int32_t s = (int32_t)MEM32(VA_SCORE_P1 + (uint32_t)player * VA_SCORE_STRIDE);
+    return s < 0 ? 0 : s;
+}
+
 static int g_overlay_on, g_grab_on = 1;
 static uint32_t g_window_start, g_window_frames;
 static float g_fps;
@@ -29,9 +42,12 @@ void hk_fps_frame(uint32_t now_ms) {
 float hk_fps(void) { return g_fps; }
 
 int hk_overlay_lines(char lines[HK_OVERLAY_LINES][24], int fullscreen) {
+    int p2 = hk_score(1);
     snprintf(lines[0], 24, "FPS %.1f", g_fps);
-    snprintf(lines[1], 24, g_grab_on ? "GRAB ON" : "GRAB OFF");
-    snprintf(lines[2], 24, fullscreen ? "FULLSCREEN" : "WINDOWED");
+    if (p2) snprintf(lines[1], 24, "SCORE %d  %d", hk_score(0), p2);
+    else snprintf(lines[1], 24, "SCORE %d", hk_score(0));
+    snprintf(lines[2], 24, g_grab_on ? "GRAB ON" : "GRAB OFF");
+    snprintf(lines[3], 24, fullscreen ? "FULLSCREEN" : "WINDOWED");
     return HK_OVERLAY_LINES;
 }
 
@@ -46,11 +62,13 @@ static const uint8_t g_digits[10][7] = {
     { 0x0E, 0x11, 0x11, 0x0E, 0x11, 0x11, 0x0E }, { 0x0E, 0x11, 0x11, 0x0F, 0x01, 0x02, 0x0C },
 };
 /* letters in the order of g_letters */
-static const char g_letters[] = "ABDFGILNOPRSUW";
-static const uint8_t g_alpha[14][7] = {
+static const char g_letters[] = "ABCDEFGILNOPRSUW";
+static const uint8_t g_alpha[16][7] = {
     { 0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11 },  /* A */
     { 0x1E, 0x11, 0x11, 0x1E, 0x11, 0x11, 0x1E },  /* B */
+    { 0x0E, 0x11, 0x10, 0x10, 0x10, 0x11, 0x0E },  /* C */
     { 0x1C, 0x12, 0x11, 0x11, 0x11, 0x12, 0x1C },  /* D */
+    { 0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x1F },  /* E */
     { 0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x10 },  /* F */
     { 0x0E, 0x11, 0x10, 0x17, 0x11, 0x11, 0x0F },  /* G */
     { 0x0E, 0x04, 0x04, 0x04, 0x04, 0x04, 0x0E },  /* I */

@@ -8,7 +8,7 @@
  * per line. Without -DRECOMP_TRACE the entry hook is never called, so a normal build pays
  * nothing except the argument check in main.c.
  *
- * Usage (trace build only): build-trace/thotd_recomp game/thotd.exe --calltrace /tmp/ct.txt
+ * Usage (trace build only): build/linux/thotd_recomp game/thotd.exe --calltrace /tmp/ct.txt
  */
 #include <stdint.h>
 #include <stdlib.h>

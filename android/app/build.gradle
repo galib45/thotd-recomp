@@ -3,7 +3,7 @@
 // SDL2's Java activity comes straight from the SDL2 source tree. The host's own screens (the
 // launcher, the import, the controls, the settings) are Jetpack Compose (src/main/java/...).
 //
-// Needs (scripts/build_android.sh sets them):
+// Needs (scripts/build_android.py sets them):
 //   SDL2_SRC, SDL2_TTF_SRC   SDL2 2.32.x and SDL2_ttf 2.22.x source trees
 //   -Pabis=x86_64,arm64-v8a  the ABIs to build (default: both)
 //   src/recomp/gen/          the lift, made on the desktop
@@ -16,7 +16,7 @@ plugins {
 def sdl2Src = System.getenv('SDL2_SRC') ?: project.findProperty('sdl2Src')
 def ttfSrc = System.getenv('SDL2_TTF_SRC') ?: project.findProperty('sdl2TtfSrc')
 if (!sdl2Src || !ttfSrc) {
-    throw new GradleException('set SDL2_SRC and SDL2_TTF_SRC (scripts/build_android.sh does)')
+    throw new GradleException('set SDL2_SRC and SDL2_TTF_SRC (scripts/build_android.py does)')
 }
 def abiList = (project.findProperty('abis') ?: 'arm64-v8a,x86_64').split(',')
 
@@ -37,9 +37,10 @@ android {
         externalNativeBuild {
             cmake {
                 // Release flags whatever the variant: the lifted code at -O0 is far too slow,
-                // and -g on 877k lines of it makes huge objects.
+                // and -g on 877k lines of it makes huge objects. -PgenOpt=OFF (build_android.py
+                // --no-gen-opt) builds the lifted code unoptimised: quicker, for testing only.
                 arguments "-DSDL2_SRC=${sdl2Src}", "-DSDL2_TTF_SRC=${ttfSrc}",
-                          '-DCMAKE_BUILD_TYPE=Release', '-DPCRECOMP_GEN_OPT=ON'
+                          '-DCMAKE_BUILD_TYPE=Release', "-DPCRECOMP_GEN_OPT=${project.findProperty('genOpt') ?: 'ON'}"
                 targets 'thotd_recomp'   // OUTPUT_NAME main: libmain.so
             }
         }
@@ -56,10 +57,12 @@ android {
         main {
             java.srcDirs += ["${sdl2Src}/android-project/app/src/main/java"]
             // The game data (-PgameAssets=<dir> with game/ and game.list, staged by
-            // scripts/build_android.sh); unpacked on the first start (src/android/bundle.c).
-            if (project.findProperty('gameAssets')) {
-                assets.srcDirs += [project.findProperty('gameAssets')]
+            // scripts/build_android.py); unpacked on the first start (src/android/bundle.c).
+            // Required: the APK always carries the game.
+            if (!project.findProperty('gameAssets')) {
+                throw new GradleException('the game data is required: build with scripts/build_android.py')
             }
+            assets.srcDirs += [project.findProperty('gameAssets')]
         }
     }
 

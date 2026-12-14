@@ -1,0 +1,5 @@
+// The Windows executables' icon, for thotd_launcher and thotd_recomp (CMakeLists.txt).
+// Resource 1 is the one Windows uses for a program's icon in Explorer and the taskbar, and the
+// one CUI reads for its window icon (third_party/CUI/src/platform/cui_app_win32.c). The icon is
+// made from assets/logo.svg by scripts/resize_logo.py.
+1 ICON "app.ico"

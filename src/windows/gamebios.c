@@ -14,44 +14,15 @@
 #include "native32.h"
 #include "recomp_types.h"
 #include "gamebios.h"
-
-/* The game's own window (its class name, from RegisterClass). */
-static HWND find_game_window(void) {
-    static HWND w;
-    if (!w || !IsWindow(w)) w = FindWindowA("The House Of The Dead", NULL);
-    return w;
-}
+#include "winhost.h"
 
 /* The host's input for the common gun logic. The game aims in its own 640x480
- * picture (the win32hle host reports window-client coordinates of that picture),
- * so the cursor is taken relative to the game window and scaled to 640x480. A
- * screen cursor reported as is runs off the game's tables: the gun's position
- * indexes them. */
-int thotd_host_cursor(int *x, int *y) {
-    POINT p = { 0, 0 };
-    if (!GetCursorPos(&p)) return 0;
-    HWND w = find_game_window();
-    if (w) {
-        RECT rc;
-        ScreenToClient(w, &p);
-        GetClientRect(w, &rc);
-        LONG cw = rc.right - rc.left, ch = rc.bottom - rc.top;
-        if (cw > 0 && ch > 0) {
-            p.x = p.x * 640 / cw;
-            p.y = p.y * 480 / ch;
-        }
-    }
-    if (p.x < 0) p.x = 0;
-    if (p.x > 639) p.x = 639;
-    if (p.y < 0) p.y = 0;
-    if (p.y > 479) p.y = 479;
-    *x = (int)p.x;
-    *y = (int)p.y;
-    return 1;
-}
-int thotd_host_key_down(int vk) {
-    return (GetAsyncKeyState(vk) & 0x8000) != 0;
-}
+ * picture, so the cursor is taken relative to the picture's rectangle in the game
+ * window and scaled to 640x480. A screen cursor reported as is runs off the game's
+ * tables: the gun's position indexes them. input.c also answers for the F9 panel
+ * (no input while it is open) and for a replay (the script's position and buttons). */
+int thotd_host_cursor(int *x, int *y) { return in_cursor(x, y); }
+int thotd_host_key_down(int vk) { return in_vk_down(vk); }
 
 /* argument i of the import, above the return address */
 #define ARG(i) MEM32(g_esp + 4u + 4u * (uint32_t)(i))

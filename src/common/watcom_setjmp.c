@@ -12,8 +12,8 @@
  * walk dereferenced a null list (AV at guest 0x43E37D).
  *
  * The fix, all outside third_party/pcrecomp/:
- *   - run_lift.py finds both routines from the image's code
- *     (tools/exe_tools.py find_watcom_setjmp), gives every function that
+ *   - scripts/lifter/run_lift.py finds both routines from the image's code
+ *     (scripts/lifter/exe_tools.py find_watcom_setjmp), gives every function that
  *     `call`s the setjmp a RECOMP_EH_FRAME landing pad at the instruction
  *     after the call (eh_resume), and replaces the longjmp's body with a call
  *     into thotd_watcom_longjmp below. The lift fails if either is missing.
@@ -46,7 +46,7 @@
 #include "trace.h"
 
 /* Entered as a plain C call from the lifted longjmp's replaced body
- * (run_lift.py emits `void sub_XXXXXXXX(void) { thotd_watcom_longjmp(); }`),
+ * (scripts/lifter/run_lift.py emits `void sub_XXXXXXXX(void) { thotd_watcom_longjmp(); }`),
  * with the guest registers in the globals (no RECOMP_LOCAL_REGS in this
  * build) and eax = buf, edx = value. Never returns. */
 void thotd_watcom_longjmp(void) {
@@ -90,7 +90,7 @@ void thotd_watcom_longjmp(void) {
     /* buf+0x18 is NOT the guest return address. RECOMP_CALL pushes the dummy
      * RECOMP_RETADDR (0xDEAD0000, recomp_types.h) instead of a real return
      * address, so the setjmp's `pop [eax+0x18]` saved that dummy. The real
-     * continuation is the instruction after the setjmp call, which run_lift.py
+     * continuation is the instruction after the setjmp call, which scripts/lifter/run_lift.py
      * recorded in the owner frame's resume_at list - the same source
      * native32/eh32.c's longjmp shim reads. Each setjmp caller here has
      * exactly one site, so the first entry is unambiguous. */

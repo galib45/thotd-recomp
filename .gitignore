@@ -1,15 +1,12 @@
-# Build and intermediates
+# Build and intermediates: one folder per platform under build/ (build/linux, build/wsl,
+# build/windows, build/android). Debug and release share a folder.
 build/
-build-win/
-build-opt/
-build-trace/
-build-win-opt/
 work/
 .venv/
 __pycache__/
 *.pyc
 
-# Generated recompiled code (regenerate: uv run python run_lift.py)
+# Generated recompiled code (regenerate: uv run python scripts/lifter/run_lift.py)
 src/recomp/gen/
 
 # Copyrighted game data and patched binaries - never commit
@@ -19,12 +16,12 @@ game.bak/
 # Core dumps
 *.core
 
-build-win-dev/
-build-linux-dev/
+# CMake's compile database copy at the root (the build folder has its own)
+compile_commands.json
 
-# Android (scripts/build_android.sh)
-build-android/
+# Android (scripts/build_android.py writes build/android/)
 android/.gradle/
+android/.kotlin/
 android/build/
 android/app/build/
 android/app/.cxx/

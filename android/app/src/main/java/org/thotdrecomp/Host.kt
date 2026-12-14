@@ -8,39 +8,33 @@ import androidx.compose.runtime.setValue
 /**
  * What the screens show. The native side (src/android/bridge.c) calls the @JvmStatic functions from
  * the game's thread; Compose state may be written from any thread.
+ *
+ * There is no launcher on the phone: the game's data is in the APK. The app shows a loading screen
+ * while the data is unpacked on the first start, and then the game.
  */
 object Host {
-    enum class Screen { STARTING, LAUNCHER, IMPORTING, GAME }
+    enum class Screen { STARTING, PREPARING, GAME }
 
     var screen by mutableStateOf(Screen.STARTING)
-    var ready by mutableStateOf(false)          // the game's files are there
-    var note by mutableStateOf("")              // what the launcher says about them
-    var progress by mutableFloatStateOf(0f)
+    var progress by mutableFloatStateOf(0f)     // the unpacking, 0..1
     var progressLine by mutableStateOf("")
-    var error by mutableStateOf("")
+    var error by mutableStateOf("")             // when the data cannot be unpacked
     var settingsOpen by mutableStateOf(false)
     var showFps by mutableStateOf(false)
-    var aimDrag by mutableStateOf(true)         // the Aiming setting (saved by ThotdActivity)
-
-    @JvmStatic
-    fun onLauncher(ready: Boolean, note: String) {
-        this.ready = ready
-        this.note = note
-        if (screen != Screen.GAME) screen = Screen.LAUNCHER
-    }
+    var aimMode by mutableStateOf(Native.AIM_JOYSTICK)   // the Aiming setting, Native.AIM_* (saved by ThotdActivity)
+    var keyboardOpen by mutableStateOf(false)   // the soft keyboard, for the high-score name
 
     @JvmStatic
     fun onProgress(fraction: Float, line: String) {
-        if (screen == Screen.LAUNCHER || screen == Screen.STARTING) screen = Screen.IMPORTING
+        if (screen == Screen.STARTING) screen = Screen.PREPARING
         progress = fraction
         progressLine = line
     }
 
     @JvmStatic
-    fun onImportDone(ok: Boolean, error: String) {
-        this.error = if (ok) "" else error
-        if (ok) ready = true
-        screen = Screen.LAUNCHER
+    fun onFailed(message: String) {
+        error = message
+        screen = Screen.PREPARING
     }
 
     @JvmStatic

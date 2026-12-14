@@ -1,5 +1,5 @@
 /*
- * bundle.c - the game data packed in the APK (scripts/build_android.sh, default).
+ * bundle.c - the game data packed in the APK (scripts/build_android.py, default).
  *
  * An APK's assets are entries in a zip, not files, and the game opens its data with
  * ordinary file calls (through win32hle). So the data is unpacked once into the app's
@@ -85,6 +85,31 @@ static char *read_list(void) {
     return s;
 }
 
+/* The game's thotd.exe is in place, with the size the listing gives and the DOS header. An earlier
+ * unpack can leave a damaged copy behind (the stamp says it is whole), and the game cannot start
+ * from one; a damaged copy is unpacked again. */
+static int exe_intact(const char *game_dir, const char *list) {
+    char exe[1200];
+    snprintf(exe, sizeof exe, "%s/thotd.exe", game_dir);
+    uint64_t want = 0;
+    for (const char *l = strchr(list, '\n'); l && l[1]; l = strchr(l + 1, '\n')) {
+        char *end;
+        uint64_t size = strtoull(l + 1, &end, 10);
+        if (*end == ' ' && strncmp(end + 1, "thotd.exe", 9) == 0 && (end[10] == '\r' || end[10] == '\n' || end[10] == 0)) {
+            want = size;
+            break;
+        }
+    }
+    struct stat st;
+    if (want == 0 || stat(exe, &st) != 0 || (uint64_t)st.st_size != want) return 0;
+    FILE *f = fopen(exe, "rb");
+    if (!f) return 0;
+    char magic[2] = { 0, 0 };
+    size_t got = fread(magic, 1, 2, f);
+    fclose(f);
+    return got == 2 && magic[0] == 'M' && magic[1] == 'Z';
+}
+
 int bundle_prepare(const char *internal, char *game_dir, size_t n,
                    char *err, size_t errn) {
     char *list = read_list();
@@ -99,7 +124,7 @@ int bundle_prepare(const char *internal, char *game_dir, size_t n,
     FILE *f = fopen(stamp_path, "r");
     if (f) { if (!fgets(have, sizeof have, f)) have[0] = 0; fclose(f); }
     have[strcspn(have, "\r\n")] = 0;
-    if (strcmp(have, stamp) == 0) { free(list); return 1; }   /* unpacked already */
+    if (strcmp(have, stamp) == 0 && exe_intact(game_dir, list)) { free(list); return 1; }   /* unpacked already */
 
     /* the total, for the space check and the bar */
     uint64_t total = 0;

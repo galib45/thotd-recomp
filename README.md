@@ -1,15 +1,22 @@
-# The House of the Dead: recompilation
+# THOTD Recomp
+
+<p align="center"><img src="assets/logo.svg" width="160" alt="THOTD Recomp logo"></p>
+
+The House of the Dead (1998), recompiled to a native program.
 
 A native port of SEGA's *The House of the Dead* (1998, Windows). The game's x86
 code is translated ahead of time into C and compiled into a native program. It
-runs its own code, not an emulator. Win32 and DirectX calls go to a host layer
-that uses SDL2 for the window, sound and input on Linux.
+runs its own code, not an emulator. The Win32 and DirectX calls go to a host layer:
+SDL2 for the window, sound and input on Linux, and the real Windows APIs on Windows.
+The same launcher builds and runs it on Linux, Windows (and WSL) and Android.
 
-> **Status: early alpha.** On Linux the game starts, runs the attract mode, the
-> menus and Arcade mode, and the mouse aims. It also has a host settings panel
-> (F9) and an optional native re-renderer that redraws the 3D at 2x to 4x. Nobody
-> has played it start to finish yet. The Windows build is not tested yet. Please
-> report what you find.
+> **Status: early alpha.** The game starts, runs the attract mode, the menus and
+> Arcade mode, and the mouse aims, on Linux and on Windows 11. The native renderer
+> redraws the 3D at 2x to 4x on both; on Windows it holds a steady 60 frames per
+> second. The host settings panel (F9) is tested on Linux; on Windows it is built but
+> not yet checked. Android
+> has been run on one phone (see "Android" below). Nobody has played it start to
+> finish yet. Please report what you find.
 
 This repository contains **no game files**. You need your own copy of the game.
 
@@ -18,19 +25,11 @@ This repository contains **no game files**. You need your own copy of the game.
 - **The game.** Either the CD (the disc image as a `.cue` sheet with its `.bin`),
   or the installed game folder that contains `thotd.exe`. The launcher can read the
   disc image and copy the files it needs.
-- **Linux, 64-bit.** Windows is not tested yet (see below).
-- **Build tools:** git, CMake 3.20 or newer, Ninja, and a C compiler (clang is
-  recommended; gcc works but is slower).
-- **Libraries:** SDL2 and SDL2_ttf (the game), libx11 and libdbus-1 development
-  files (the launcher). Package names on Debian and Ubuntu:
-
-  ```sh
-  sudo apt install git cmake ninja-build clang libsdl2-dev libsdl2-ttf-dev libx11-dev libdbus-1-dev
-  ```
-
-- **[uv](https://docs.astral.sh/uv/)** with Python 3.12 or newer. The launcher uses
-  it to run the lifter, which turns the game's code into C. You need it only for
-  the first setup, not to play.
+- **Linux, 64-bit, or Windows** (run on one Windows 11 machine so far; see "Windows" below).
+- **The build tools and libraries** (git, CMake, Ninja, a C compiler, SDL2, and on
+  Windows Visual Studio's C++ tools) are listed in step 1 of "Get it and build it".
+- **[uv](https://docs.astral.sh/uv/)**, which runs the lifter that turns the game's code
+  into C. You need it only for the first setup, not to play.
 - Optional: `zenity` or `kdialog`, if your desktop's file chooser portal is not
   available. The launcher then uses its own chooser.
 - A sans-serif system font. The F10 overlay and the F9 panel find one with
@@ -39,49 +38,109 @@ This repository contains **no game files**. You need your own copy of the game.
 
 ## Get it and build it
 
-1. Clone the repository with its two submodules (`pcrecomp` and `CUI`):
+The game is built on your machine from your own copy of it. You need the tools
+first, then the project, then the launcher, which does the rest.
 
-   ```sh
-   git clone --recursive https://github.com/galib45/thotd-recomp
-   cd thotd-recomp
-   ```
+### 1. Install the tools
 
-   If you forgot `--recursive`: `git submodule update --init --recursive`.
-
-2. Configure and build the launcher. It is the default target:
-
-   ```sh
-   cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-   cmake --build build
-   ```
-
-3. Start the launcher:
-
-   ```sh
-   ./build/thotd_launcher
-   ```
-
-4. In the launcher:
-   - **Select CUE file** picks your disc image (`.cue`). The game folder defaults
-     to `game/` in this project. If the game folder already has `thotd.exe`, the
-     `.cue` is not needed.
-   - **Recompile** copies the game files, patches the executable so it runs
-     without the CD, lifts it to C, and builds the game. This takes several
-     minutes the first time. The status bar shows the step; **Show log** lists
-     every line the steps print.
-   - **Launch game** runs the game once Recompile has finished.
-
-![The launcher](docs/screenshots/launcher.png)
-
-You can also build the game without the launcher:
+**Linux** (Debian or Ubuntu; other distributions have the same packages):
 
 ```sh
-cmake --build build --target thotd_recomp
-./build/thotd_recomp
+sudo apt install git cmake ninja-build clang libsdl2-dev libsdl2-ttf-dev libx11-dev libdbus-1-dev
 ```
 
-The game looks for its `game/` folder beside the program first, then in the
-folder you start it from.
+Install [uv](https://docs.astral.sh/uv/) too: `curl -LsSf https://astral.sh/uv/install.sh | sh`.
+It runs the lifter, which needs Python 3.12 or newer, and uv fetches that for you.
+
+**Windows 10 or 11:**
+
+- Visual Studio 2022 or the Build Tools for Visual Studio 2022, with the
+  "Desktop development with C++" workload and its x86 and x64 C++ tools. The game is
+  32-bit, so the x86 tools are the ones it needs. CMake and Ninja come with the workload.
+- uv: `winget install --id=astral-sh.uv -e`.
+- Git for Windows, to clone the project.
+
+### 2. Get the project
+
+```sh
+git clone --recursive https://github.com/galib45/thotd-recomp
+cd thotd-recomp
+```
+
+If you forgot `--recursive`: `git submodule update --init --recursive`.
+
+### 3. Build the launcher
+
+The launcher is the program you use to build and run the game. Build it once.
+
+On Linux:
+
+```sh
+cmake -S . -B build/linux -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build/linux
+./build/linux/thotd_launcher
+```
+
+On Windows, in PowerShell in the project folder (the script finds Visual Studio itself):
+
+```bat
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build_windows.ps1
+build\windows\thotd_launcher.exe
+```
+
+On Windows you can also build the Linux version inside WSL: run the Linux commands
+above in a WSL shell, in the project's folder under `/mnt`. The launcher can do that
+too, with its **Build for** choice set to WSL.
+
+### 4. Use the launcher
+
+- **Browse** picks your disc image (`.cue`) and the game folder. The game folder
+  defaults to `game/` in this project. If the game folder already has `thotd.exe`,
+  the `.cue` is not needed. The launcher remembers both paths and the target
+  platform between starts (in `~/.config/thotd-recomp/launcher.conf`, or
+  `%APPDATA%\thotd-recomp\launcher.conf` on Windows).
+- **Build for** chooses the platform. A Linux machine builds for Linux and Android.
+  A Windows machine builds for Windows (with Visual Studio's C++ tools), Android,
+  and Linux under WSL (when WSL is installed).
+- **Optimise the recompiled code** (on by default) compiles the generated C with
+  the compiler's optimisations. The game then runs at full speed, but the build
+  takes much longer: the first build of the generated code is long, and changing
+  this option rebuilds all of it. Turn it off only for quick test builds; the game
+  is then much slower. The launcher remembers the choice.
+- **Requirements** lists the build tools the launcher found on this machine, with
+  their versions. A missing tool shows how to install it. Restart the launcher
+  after installing one.
+- **Recompile** copies the game files, patches the executable so it runs
+  without the CD, lifts it to C, and builds the game (or, for Android, the APK).
+  This takes several minutes the first time. The status bar shows the step;
+  **Show log** lists every line the steps print.
+- **Launch game** runs the game once Recompile has finished. **Stop game** ends
+  it. The game is built in the folder the launcher runs from, so `thotd_recomp`
+  lands beside `thotd_launcher`.
+
+The game looks for its `game/` folder beside the program first, then in the folder
+you start it from. You can also start it without the launcher:
+
+```sh
+cmake --build build/linux --target thotd_recomp
+./build/linux/thotd_recomp
+```
+
+### Desktop icon on Linux (optional)
+
+A Linux program has no icon of its own in the file manager, but the launcher and the
+game show the logo in their windows and in the taskbar. To add the launcher to your
+application menu with the logo:
+
+```sh
+mkdir -p ~/.local/share/icons/hicolor/256x256/apps ~/.local/share/applications
+cp assets/linux/thotd-recomp.png ~/.local/share/icons/hicolor/256x256/apps/
+cp assets/linux/thotd-recomp.desktop ~/.local/share/applications/
+```
+
+Then edit `Exec=` in `~/.local/share/applications/thotd-recomp.desktop` to the full path
+of `build/linux/thotd_launcher`. The launcher's window is matched to that file by name,
+so the taskbar shows the logo too.
 
 ## Playing
 
@@ -92,28 +151,19 @@ folder you start it from.
 | Right click | The other button |
 | F11 | Fullscreen on / off |
 | F9 | Host settings panel on / off (window mode, native scale, picture filter) |
-| F10 | On-screen overlay on / off (shows the FPS, and the fullscreen and mouse grab state) |
+| F10 | On-screen overlay on / off (shows the FPS, the score, and the fullscreen and mouse grab state) |
 | Ctrl+G | Mouse grab on / off (on: the mouse stays in the game window) |
 | Ctrl+Super | Release the mouse from the window (Linux) |
 
 On the launcher, **Show log** shows what each step did. If the game stops
 unexpectedly, the log of the game is printed to the terminal you started it from.
 
-The main menu:
+The menus and Arcade mode are shown in the [screenshots](#screenshots).
 
-![The main menu](docs/screenshots/menu.png)
-
-Arcade mode:
-
-![Arcade mode](docs/screenshots/gameplay.png)
-
-F10 draws a small box in the corner with the frame rate and the fullscreen and
-mouse grab state:
-
-![The F10 overlay](docs/screenshots/overlay.png)
-
-The screenshots show the game running through this port. The game's own imagery
-is © SEGA.
+F10 draws a small box in the corner with the frame rate, the score (player 2's
+follows player 1's on the same line when it is not 0), and the fullscreen and
+mouse grab state. The score is read from the game's memory, so it is shown on
+every platform:
 
 ### Host settings panel (F9)
 
@@ -135,9 +185,12 @@ once and are saved to `$XDG_CONFIG_HOME/thotd-recomp/settings.conf`, or
 are read at the next start. `THOTD_NATIVE` still wins over the saved Native
 value.
 
-![The F9 settings panel over the game](docs/screenshots/settings-panel.png)
+On Windows the panel is the same, with two differences: the
+settings are saved to `%APPDATA%\thotd-recomp\settings.conf`, and Filter has two
+options, nearest and smooth. Fullscreen there is F11's borderless window over the
+whole monitor; the display mode is not changed.
 
-### Native re-rendering (2x to 4x, Linux)
+### Native re-rendering (2x to 4x)
 
 The game draws its 3D polygons with its own software rasterizer into a 640x480
 8-bit picture. Native mode records those polygons and redraws them at 2x, 3x or
@@ -148,27 +201,94 @@ timing line).
 Turn it on in the F9 panel, or start the game with `THOTD_NATIVE=2` (or `3`, `4`).
 It is off by default. Frames that draw no polygons (the movies) still show the
 game's own picture. The 2D (HUD, menus, text) is still the game's 640x480
-picture, scaled up.
+picture, scaled up. On Windows it works in the windowed mode only.
 
-## Windows (not tested yet)
+Speed, as reported on the maintainer's Windows 11 machine with the optimised
+build: a steady 60 frames per second with native rendering on, and 50 to 60
+without it. The game paces itself to 60. An unoptimised build (see "Optimise the
+recompiled code" above) is much slower.
 
-The Windows build runs the same lifted code on the real Windows API. It needs
-Visual Studio 2022 with the C++ x86 tools, because the game is 32-bit. Configure
-and build from an **x86 Native Tools Command Prompt for VS 2022**:
+## Screenshots
 
-```bat
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build build
-build\thotd_launcher.exe
+The launcher screenshots are from the Linux build. The game's own imagery is © SEGA.
+
+| | |
+|---|---|
+| ![The launcher](docs/screenshots/launcher.png) | ![The launcher's Requirements list](docs/screenshots/launcher-requirements.png) |
+| The launcher: choose the disc image and the game folder, then Recompile. | Requirements: the build tools the launcher found on this machine. |
+| ![The main menu](docs/screenshots/menu.png) | ![Arcade mode](docs/screenshots/gameplay.png) |
+| The main menu. | Arcade mode. |
+| ![The F10 overlay](docs/screenshots/overlay.png) | ![The F9 settings panel over the game](docs/screenshots/settings-panel.png) |
+| The F10 overlay: FPS, score, fullscreen and mouse grab state. | The F9 settings panel, drawn inside the game window. |
+
+## Android (tested on one phone)
+
+The Android build runs the same lifted code with SDL2 and a Compose interface
+over the game's picture. Its controls are on the screen, around the picture.
+The maintainer has played it on one phone (a 2400x1080 landscape screen,
+Android 14), in the menus and in stages. Settings and the name entry have not
+been checked on the phone yet.
+
+**Building** needs an Android SDK with NDK 27.2.12479018, CMake 3.22.1 and
+platform 35 (install them with `sdkmanager`), and a JDK 17 or newer. The SDK
+location is `ANDROID_HOME`, or `--sdk`:
+
+```sh
+python scripts/build_android.py --sdk ~/android-sdk
 ```
 
-We have not yet run the Windows build on a real Windows machine. The
-developer notes in [`docs/research/windows-zig-native32.md`](docs/research/windows-zig-native32.md)
-describe the open memory-layout question that a Windows test has to answer.
+The same command works on Windows (with `--sdk` pointing at the SDK folder). It
+writes `build/android/thotd.apk`, for arm64-v8a and x86_64 phones. The lift in
+`src/recomp/gen/` must exist first (see "Get it and build it"), and the game folder
+(`game/`, or `--game DIR`) must hold the game.
 
-The Linux-only features, the F9 panel, native re-rendering, the F10 overlay, the
-replay harness and the capture tools, are **not** in the Windows build yet.
-[`AGENTS.md`](AGENTS.md) lists each one with the work its port needs.
+The APK always carries the game: the build packs the game folder into it (about
+450 MB), so the phone needs nothing else. On the first start the app unpacks the
+game into its own storage (with a loading screen) and then starts it. There is no
+import step on the phone. The APK is for your own devices and must not be shared.
+
+**Controls:**
+
+| Control | Action |
+|---|---|
+| Joystick (bottom left) | Moves the cursor by as far as you push the stick from where your thumb went down. Holding it still holds the cursor still, so nothing repeats. |
+| Shoot (bottom right) | Fire (Click in the menus) |
+| Reload (middle right, a stage) | Reload |
+| Start / Pause (top right) | Start in the menus, Pause in a stage |
+| Keyboard (top right) | Opens the soft keyboard for the high-score name |
+| Settings (top left) | The host settings: Aiming, and the rest |
+| FPS (top left) | The frame rate and the score |
+| Back | Closes the settings or the keyboard; opens the settings in a game |
+
+**Aiming** (in Settings) has three choices: **joystick** (the default), **drag**
+(sliding anywhere off the buttons moves the cursor by the finger's movement) and
+**touch point** (the cursor goes to where you touch the picture). Your choice is
+saved on the phone.
+
+**High-score name:** tap **Keyboard**, type the name, and tap **Enter** (or the
+key on the keyboard). Each key goes to the game as a key press. Whether the game
+accepts every key in its name field is not yet checked on the phone.
+
+**Known limits:** the picture is 4:3 and is centred; the bars beside it hold the
+controls. The score on the FPS line is the only HUD addition, the game's own HUD
+is unchanged.
+
+## Windows (run on one machine)
+
+The Windows build runs the same lifted code on the real Windows API. Build it as in
+"Get it and build it": the launcher with `scripts\build_windows.ps1`, and the game
+through the launcher's Recompile. The build script also takes `-Target thotd_recomp`
+for the game alone, `-Config Debug`, and `-GenOpt OFF` (an unoptimised test build).
+The game is 32-bit, so the build uses the x86 tools.
+
+The game has run on the maintainer's Windows 11 machine in its windowed mode
+(the default), at the speeds given under "Native re-rendering". The F9 panel,
+native re-rendering, the F10 overlay in the system font, the replay harness, the
+frame dumps and the capture tools are in the Windows build, in the windowed mode
+only (`--fullscreen` has none of them). Native rendering is the one confirmed so
+far; [`AGENTS.md`](AGENTS.md) lists what each feature does there and what is
+still unchecked. The exclusive `--fullscreen` mode has not been checked. Under
+Wine the build still cannot run (see Troubleshooting).
 
 ## Troubleshooting
 
@@ -185,6 +305,12 @@ replay harness and the capture tools, are **not** in the Windows build yet.
   your audio server (PipeWire or PulseAudio) is running.
 - **The mouse is stuck in the game window.** Ctrl+G releases it. Opening the F9
   panel also releases it, and closing the panel puts the grab back as it was.
+- **The Android build does not install.** Check that `adb devices` lists the phone
+  as `device` (not `unauthorized`; accept the prompt on the phone), then run
+  `adb install -r build/android/thotd.apk`.
+- **The Android build fails in Gradle.** Check that the SDK has the NDK, CMake and
+  platform named under "Android", and that `--java` points at a JDK 17 or newer.
+
 - **You want the defaults back.** Delete the settings file named in "Host settings
   panel" above, or edit it by hand; it is three `key=value` lines.
 
@@ -192,27 +318,54 @@ replay harness and the capture tools, are **not** in the Windows build yet.
 
 - `src/launcher/`: the launcher window (CUI), the recompile steps and the file
   chooser client (D-Bus, xdg-desktop-portal).
+- **The logo.** `assets/logo.svg` is the logo; everything else is made from it by
+  `uv run --with resvg-py python scripts/resize_logo.py`: the launcher's header logo
+  (`assets/launcher-logo.png`), the Android app icons and loading logo, the Windows
+  executables' icon (`assets/app.ico`, embedded by `assets/app.rc` as resource 1, which
+  CUI's window also uses), the Linux game window's icon (`src/common/app_icon.h`) and
+  the desktop icon (`assets/linux/`). Run the script after editing the SVG, and commit
+  the outputs it changes.
 - `src/linux/`, `src/windows/`, `src/common/`: the host for each platform.
-  On Linux, `overlay.c` draws the F10 overlay and the F9 panel (it wraps
+  The shared parts are in `src/common/`: `nxcore.c` (the native 2x to 4x
+  renderer), `capcore.c` (the renderer writers' interception and the capture),
+  `ovdraw.c` (the F10 box and the F9 panel), `replaycore.c` and `framedump.c`.
+  On Linux, `overlay.c` shows the box and the panel (it wraps
   `SDL_RenderPresent`), `hostpanel.c` and `hostmenu.c` are the panel's input and
-  its settings, and `nxrender.c` is the native 2x to 4x renderer.
-- `run_lift.py`, `scan_missing.py`, `seeds.py`, `tools/`: the lifter driver and
-  the patch tool. `src/recomp/gen/` is the generated C; it is never committed.
+  its settings, and `nxrender.c` shows the native picture. On Windows,
+  `ddraw_window.c` composes each frame (the picture, native or not, and the box or
+  the panel), `input.c` is the game's input (blocked under the panel, or the
+  replay's), `ovtext.c` is the GDI text, and `writers.c` takes the renderer
+  writers' calls.
+- `src/android/`: the Android host. `controls.c` maps the joystick, the touch aiming
+  and the buttons to the game's cursor and keys, and sends typed characters
+  (`controls_type`). `bridge.c` is the JNI side; `android/` is the Gradle project
+  (Compose screens in `Ui.kt`, the settings in `ThotdActivity.kt`).
+  `scripts/build_android.py` builds the APK into `build/android/`.
+- `src/common/hotkeys.c`: the F10 overlay's text and `hk_score()`, which reads the
+  players' scores from the game's memory (addresses are for this disc build; see the
+  comment there). The Linux, Windows and Android hosts all use it.
+- `scripts/lifter/run_lift.py` (the lifter driver), `scripts/lifter/scan_missing.py` (finds the
+  function addresses the disassembler misses) and `scripts/lifter/seeds.py` (the addresses it
+  keeps). The launcher runs the first two. The same folder holds the disc patch
+  (`patch_nocd.py`) and the helper the lifter imports (`exe_tools.py`).
+  `src/recomp/gen/` is the generated C; it is never committed.
 - `third_party/pcrecomp/` and `third_party/CUI/`: submodules. Update both to
-  their newest commits with `cmake --build build --target update_deps`.
+  their newest commits with `cmake --build build/linux --target update_deps` (any platform's folder).
   Nothing updates them unless you run that.
 - `docs/research/`: investigation notes, including the Windows memory-layout
   question.
 - Tools for testing on Linux, all run on the game itself:
   `THOTD_REPLAY=<script>` plays a scripted run with a virtual clock (examples in
-  `tools/replays/`); `THOTD_DUMP=<dir>` writes reference frames, compared with
-  `tools/frame_diff.py`; `THOTD_CAPDIR=<dir>` captures a frame on `SIGUSR1`,
-  with `tools/cap_render.py` and `tools/cap_tune.py`; `--calltrace FILE` writes
-  every lifted function entry (needs a `-DRECOMP_TRACE` build). Frame times are
-  in `docs/research/performance.md`.
-- `AGENTS.md` is the guide for AI agents working here, and the place where the
-  Linux-only features and the Windows port order are listed.
-- `.clangd` points clangd at `build/compile_commands.json`. Configure with Ninja
+  replays; `THOTD_DUMP=<dir>` writes reference frames, compared with `frame_diff.py`
+  (the comparison and capture tools were removed from the tree; see git history); `THOTD_CAPDIR=<dir>` captures a frame on `SIGUSR1`
+  (F8 on Windows), with the capture tools that were removed (see git history); `--calltrace FILE` writes
+  every lifted function entry (needs a build configured with `-DRECOMP_TRACE=ON`). Frame times are
+  in `docs/research/performance.md`. The same variables are in the Windows build
+  (not yet checked there); a replay script's keys are SDL scancodes on both.
+- `AGENTS.md` is the guide for AI agents working here: how to build on each host for
+  each target (the build folders and targets), and the state of each host feature on
+  Linux and Windows.
+- `.clangd` points clangd at `build/linux/compile_commands.json`. Configure with Ninja
   first so the database exists.
 
 ## Credits
@@ -261,7 +414,7 @@ What this means for you:
 - AI-written code can contain mistakes. Test it on your own machine before you rely
   on it, and report anything that looks wrong.
 - Only what is marked as tested in this README has been run. The Windows build has
-  not been run on Windows yet.
+  run on one Windows 11 machine; not every Windows feature has been checked.
 - The generated C in `src/recomp/gen/` comes from the lifter, not from an AI. It is
   produced from your own copy of the game.
 - No warranty is given for any of this (see the license below).

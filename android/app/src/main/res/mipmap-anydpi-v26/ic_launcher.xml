@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 8 and later: the launcher masks this to its icon shape, so the logo's ring fills the
+     shape. The foreground is made by scripts/resize_logo.py; the background is the ring's red, so a
+     launcher mask a little larger or smaller than 72dp shows a thicker or thinner ring, never a gap.
+     Android 7 uses the mipmap-*/ic_launcher.png files. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ic_launcher_background" />
+    <foreground android:drawable="@mipmap/ic_launcher_foreground" />
+</adaptive-icon>

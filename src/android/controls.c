@@ -3,9 +3,14 @@
  *
  * The game's cursor (the hand in menus, the crosshair in a stage) is its own: the sum of the mouse
  * movement it reads from DirectInput, held inside the screen; it never asks where the pointer is
- * (seen on the desktop under Xvfb, docs/research/android-port-plan.md). Its place is in the game's
- * memory, though: the dwords at 0x12FDB90 and 0x12FDB94, x and y in game pixels (found by moving it
- * in known steps and comparing snapshots; they follow the hand in menus too). So a finger's place on
+ * (seen on the desktop under Xvfb, docs/research/android-port-plan.md). The game keeps two such sums.
+ * The input code (0x5782A4) adds each read's movement to the dwords at 0x12FDB90/0x12FDB94, held to
+ * 0..639 x 0..479; the main loop (0x420DD5) adds the same movement, scaled by the screen over the view
+ * (0xC64A2C/0xC64A00, both 640 here), to the dwords at 0xD5A97C/0xD5A980, held to the view less 3
+ * (0..637 x 0..477). The second is the one drawn and aimed with. They start at different places and
+ * stop at different edges, so whenever only one of them is held at an edge they drift apart. Steering
+ * the first left the hand stopped short at a random x and y, until a push into the opposite edge held
+ * the hand and closed the gap again (docs/research/android-cursor-report.md). So a finger's place on
  * the picture is reached by sending the difference between it and where the cursor is, then waiting
  * until the game has read it (the cursor changed) before sending the next correction: this follows the
  * game's own rate of reads, which the presented frames do not tell. (The first version pushed the
@@ -39,6 +44,7 @@
 #include "controls.h"
 
 #include <SDL2/SDL.h>
+#include <math.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <string.h>
@@ -60,8 +66,19 @@
 
 #define VA_IN_STAGE 0x5CED94u
 #define VA_PAUSED   0xC64CA0u
-#define VA_CURSOR_X 0x12FDB90u   /* the game's cursor, game pixels (see the top) */
-#define VA_CURSOR_Y 0x12FDB94u
+#define VA_CURSOR_X 0xD5A97Cu    /* the cursor the game draws and aims with, game pixels (see the top) */
+#define VA_CURSOR_Y 0xD5A980u
+#define VA_DI_X     0x12FDB90u   /* the input code's own sum (see the top); not drawn */
+#define VA_DI_Y     0x12FDB94u
+#define VA_HAND_OFF 0x5CE8E8u    /* the main loop's skip of the hand's update (0x420DEF); diag only: 0 in a stage too */
+#define VA_GUN_X    0xD9F5E0u    /* a stage's crosshair, player 1: int16, centred, 0x4358CC */
+#define VA_GUN_Y    0xD9F5E2u    /* int16, y up */
+#define GUN_W 496                /* its units across the screen (the 1/496 at 0x5A1B62), held to +-248 */
+#define GUN_H 384                /* and down it (the 1/384 at 0x5A1B66), held to +-192 */
+#define VA_SCREEN_W 0xC64A2Cu    /* the main loop scales the movement by screen / view */
+#define VA_SCREEN_H 0xC64A30u
+#define VA_VIEW_W   0xC64A00u
+#define VA_VIEW_H   0xC64A04u
 #define ANSWER_FRAMES 6          /* frames to wait for the cursor to take a correction */
 
 #define BUTTON_HOLD_MS 60
@@ -107,6 +124,20 @@ static uint32_t g_down_at[2];
 static int g_key_down;
 static uint32_t g_key_vk, g_key_scan, g_key_at;
 
+/* Typed text (the soft keyboard, for the high-score name): characters from the UI thread, pressed one
+ * at a time on the game's thread, each held TYPE_HOLD_MS and let go TYPE_GAP_MS before the next, as
+ * keys from a keyboard (hle_input_key: the window's messages, WM_CHAR, and DirectInput all see them). */
+#define TYPE_MAX 64
+#define TYPE_HOLD_MS 60
+#define TYPE_GAP_MS 40
+#define VK_SHIFT_L 0xA0u
+#define SCAN_SHIFT_L 0x2Au
+static int g_type[TYPE_MAX];                      /* under g_mx */
+static int g_ntype;
+static int g_typing;                              /* 0 idle, 1 a key down, 2 the gap after it */
+static uint32_t g_type_vk, g_type_scan, g_type_at;
+static int g_type_shift;
+
 void controls_aim(int phase, float x, float y) {
     pthread_mutex_lock(&g_mx);
     if (g_naq < QMAX) g_aq[g_naq].phase = phase, g_aq[g_naq].x = x, g_aq[g_naq].y = y, g_naq++;
@@ -118,6 +149,67 @@ void controls_button(int id, int down) {
     pthread_mutex_lock(&g_mx);
     if (g_nq < QMAX) g_q[g_nq].id = id, g_q[g_nq].down = down, g_nq++;
     pthread_mutex_unlock(&g_mx);
+}
+
+void controls_type(int c) {
+    pthread_mutex_lock(&g_mx);
+    if (g_ntype < TYPE_MAX) g_type[g_ntype++] = c;
+    pthread_mutex_unlock(&g_mx);
+}
+
+/* A character as a key: the virtual key, its set-1 scan code, and whether Shift goes with it (US
+ * layout). 8 is Backspace, 13 Enter. 0: no such key. */
+static int key_of(int c, uint32_t *vk, uint32_t *scan, int *shift) {
+    static const char row1[] = "qwertyuiop", row2[] = "asdfghjkl", row3[] = "zxcvbnm";
+    *shift = 0;
+    if (c >= 'A' && c <= 'Z') *shift = 1, c += 'a' - 'A';
+    if (c >= 'a' && c <= 'z') {
+        const char *p;
+        *vk = (uint32_t)(c - 'a' + 'A');
+        if ((p = strchr(row1, c))) *scan = 0x10u + (uint32_t)(p - row1);
+        else if ((p = strchr(row2, c))) *scan = 0x1Eu + (uint32_t)(p - row2);
+        else p = strchr(row3, c), *scan = 0x2Cu + (uint32_t)(p - row3);
+        return 1;
+    }
+    if (c >= '1' && c <= '9') { *vk = (uint32_t)c, *scan = 0x02u + (uint32_t)(c - '1'); return 1; }
+    switch (c) {
+    case '0':  *vk = '0', *scan = 0x0B; return 1;
+    case ' ':  *vk = 0x20, *scan = 0x39; return 1;
+    case '.':  *vk = 0xBE, *scan = 0x34; return 1;
+    case '-':  *vk = 0xBD, *scan = 0x0C; return 1;
+    case '!':  *vk = '1', *scan = 0x02, *shift = 1; return 1;
+    case 8:    *vk = 0x08, *scan = 0x0E; return 1;
+    case 13:   *vk = VK_RETURN, *scan = 0x1C; return 1;
+    default:   return 0;
+    }
+}
+
+/* Once a pass: the next typed key down, up, or the gap after it. */
+static void type_step(uint32_t now) {
+    if (g_typing == 1) {
+        if (now - g_type_at < TYPE_HOLD_MS) return;
+        hle_input_key(0, g_type_vk, g_type_scan);
+        if (g_type_shift) hle_input_key(0, VK_SHIFT_L, SCAN_SHIFT_L);
+        g_typing = 2, g_type_at = now;
+        return;
+    }
+    if (g_typing == 2 && now - g_type_at < TYPE_GAP_MS) return;
+    g_typing = 0;
+    for (;;) {
+        int c = -1;
+        pthread_mutex_lock(&g_mx);
+        if (g_ntype) {
+            c = g_type[0];
+            memmove(g_type, g_type + 1, sizeof g_type[0] * (size_t)--g_ntype);
+        }
+        pthread_mutex_unlock(&g_mx);
+        if (c < 0) return;
+        if (!key_of(c, &g_type_vk, &g_type_scan, &g_type_shift)) continue;   /* not a key the game has */
+        if (g_type_shift) hle_input_key(1, VK_SHIFT_L, SCAN_SHIFT_L);
+        hle_input_key(1, g_type_vk, g_type_scan);
+        g_typing = 1, g_type_at = now;
+        return;
+    }
 }
 
 void controls_setting_step(int row, int dir) {
@@ -161,13 +253,83 @@ static void game_size(int *w, int *h) {
     if (*w <= 0 || *h <= 0) *w = 640, *h = 480;
 }
 
-static void cursor(int *x, int *y) { *x = (int)MEM32(VA_CURSOR_X), *y = (int)MEM32(VA_CURSOR_Y); }
-
 static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
 
-static void aim(int phase, float fx, float fy) {
+/* A stage, not paused: the hand stands still and the crosshair is the cursor (see the top). */
+static int in_stage(void) { return MEM32(VA_IN_STAGE) == 1 && MEM32(VA_PAUSED) != 1; }
+
+static void gun(int *u, int *v) { *u = (int16_t)MEM16(VA_GUN_X), *v = (int16_t)MEM16(VA_GUN_Y); }
+
+/* Game pixels to the crosshair's units and back (0 the centre, y up). */
+static void px_to_gun(int x, int y, int *u, int *v) {
     int gw, gh;
     game_size(&gw, &gh);
+    *u = clampi((int)lroundf((float)(x - gw / 2) * GUN_W / gw), -GUN_W / 2, GUN_W / 2);
+    *v = clampi((int)lroundf((float)(gh / 2 - y) * GUN_H / gh), -GUN_H / 2, GUN_H / 2);
+}
+
+/* The cursor that is live now, in game pixels. */
+static void cursor(int *x, int *y) {
+    if (in_stage()) {
+        int gw, gh, u, v;
+        game_size(&gw, &gh);
+        gun(&u, &v);
+        *x = clampi(gw / 2 + (int)lroundf((float)u * gw / GUN_W), 0, gw - 1);
+        *y = clampi(gh / 2 - (int)lroundf((float)v * gh / GUN_H), 0, gh - 1);
+        return;
+    }
+    *x = (int)MEM32(VA_CURSOR_X), *y = (int)MEM32(VA_CURSOR_Y);
+}
+
+/* The last x and y the cursor can reach: the main loop holds the hand to the view less 3
+ * (0x420E9C); the crosshair covers the screen. */
+static void cursor_max(int *mx, int *my) {
+    int gw, gh, vw = (int)MEM32(VA_VIEW_W), vh = (int)MEM32(VA_VIEW_H);
+    game_size(&gw, &gh);
+    if (in_stage()) { *mx = gw - 1, *my = gh - 1; return; }
+    if (vw < 16 || vw > 4096) vw = gw;
+    if (vh < 16 || vh > 4096) vh = gh;
+    *mx = vw - 3, *my = vh - 3;
+}
+
+/* A stage: the movement that takes the crosshair to the target (x, y game pixels), 0,0 once there.
+ * Each frame the crosshair adds the read's movement times 1.25 * screen / GUN_W (x) and minus
+ * 1.25 * screen / GUN_H (y), cut to whole units (0x436125, the rounding at 0x562400 chops). So a
+ * count is at least one unit, and the nearest count of the rest never passes the target. */
+static int gun_motion(int tx, int ty, int *dx, int *dy) {
+    int u, v, tu, tv, sw = (int)MEM32(VA_SCREEN_W), sh = (int)MEM32(VA_SCREEN_H);
+    if (sw <= 0 || sw > 4096) sw = 640;
+    if (sh <= 0 || sh > 4096) sh = 480;
+    float kx = 1.25f * sw / GUN_W, ky = 1.25f * sh / GUN_H;
+    gun(&u, &v);
+    px_to_gun(tx, ty, &tu, &tv);
+    int du = tu - u, dv = tv - v;
+    *dx = du ? (du > 0 ? 1 : -1) * (int)fmaxf(1.0f, roundf(fabsf((float)du) / kx)) : 0;
+    *dy = dv ? (dv > 0 ? -1 : 1) * (int)fmaxf(1.0f, roundf(fabsf((float)dv) / ky)) : 0;
+    return *dx || *dy;
+}
+
+/* The live cursor is at the target (the crosshair: in its own units, which game pixels do not
+ * always land on). */
+static int at_target(int x, int y) {
+    if (in_stage()) { int dx, dy; return !gun_motion(g_tx, g_ty, &dx, &dy); }
+    return x == g_tx && y == g_ty;
+}
+
+/* Move the cursor by dx, dy of its own pixels: the main loop adds the read movement times screen /
+ * view, so send the inverse (1:1 at 640 and 640). */
+static void move_cursor(int dx, int dy) {
+    int sw = (int)MEM32(VA_SCREEN_W), vw = (int)MEM32(VA_VIEW_W);
+    int sh = (int)MEM32(VA_SCREEN_H), vh = (int)MEM32(VA_VIEW_H);
+    if (sw > 0 && vw > 0 && sw != vw) dx = dx * vw / sw;
+    if (sh > 0 && vh > 0 && sh != vh) dy = dy * vh / sh;
+    hle_input_motion(dx, dy);
+}
+
+static void aim(int phase, float fx, float fy) {
+    int gw, gh, mx, my;
+    game_size(&gw, &gh);
+    cursor_max(&mx, &my);
     if (phase == AIM_UP || phase == AIM_LOST) {      /* the cursor still goes on to the last place */
         g_finger = 0;
         if (g_logged < LOG_MAX) {
@@ -185,14 +347,14 @@ static void aim(int phase, float fx, float fy) {
         if (phase == AIM_DOWN) {                      /* store where the cursor is; move nothing yet */
             int x, y;
             cursor(&x, &y);
-            if (x < 0 || y < 0 || x >= gw || y >= gh) x = g_tx, y = g_ty;   /* not readable: the last target */
+            if (x < 0 || y < 0 || x > mx || y > my) x = g_tx, y = g_ty;   /* not readable: the last target */
             g_base_x = x, g_base_y = y, g_f0x = fx, g_f0y = fy;
             g_finger = 1, g_misses = 0, g_moves = 0;
             g_tx = x, g_ty = y;                       /* a tap without a slide keeps it here */
             return;
         }
-        g_tx = clampi(g_base_x + (int)((fx - g_f0x) * gw + (fx > g_f0x ? 0.5f : -0.5f)), 0, gw - 1);
-        g_ty = clampi(g_base_y + (int)((fy - g_f0y) * gh + (fy > g_f0y ? 0.5f : -0.5f)), 0, gh - 1);
+        g_tx = clampi(g_base_x + (int)((fx - g_f0x) * gw + (fx > g_f0x ? 0.5f : -0.5f)), 0, mx);
+        g_ty = clampi(g_base_y + (int)((fy - g_f0y) * gh + (fy > g_f0y ? 0.5f : -0.5f)), 0, my);
         g_aiming = 1;
         return;
     }
@@ -200,7 +362,7 @@ static void aim(int phase, float fx, float fy) {
     if (fx > 1) fx = 1;
     if (fy < 0) fy = 0;
     if (fy > 1) fy = 1;
-    g_tx = (int)(fx * (gw - 1) + 0.5f), g_ty = (int)(fy * (gh - 1) + 0.5f);
+    g_tx = clampi((int)(fx * (gw - 1) + 0.5f), 0, mx), g_ty = clampi((int)(fy * (gh - 1) + 0.5f), 0, my);
     if (phase == AIM_DOWN) {
         g_aiming = 1, g_finger = 1, g_misses = 0, g_moves = 0;
         g_f0x = fx, g_f0y = fy;
@@ -216,12 +378,17 @@ void controls_set_aim_relative(int on) {
 /* Once a pass: the next correction to the target, when the game has taken the last one. */
 static void aim_step(void) {
     if (!g_aiming) return;
-    int x, y, gw, gh;
+    int x, y, gw, gh, mx, my;
     cursor(&x, &y);
     game_size(&gw, &gh);
+    cursor_max(&mx, &my);
+    /* pcrecomp's own cursor (the place its window messages and clicks carry) starts at 0,0 and is
+     * held by its own edges: keep it on the game's, so a click lands where the hand is. The raw
+     * movement (what DirectInput reads) is not changed by this. */
+    if (x >= 0 && y >= 0 && x <= mx && y <= my) hle_input_cursor(x, y);
     if (g_homing) {                                       /* fallback: pushed to 0,0 a frame ago */
         if (g_frames == g_sent_frame) return;
-        hle_input_motion(g_tx, g_ty);
+        move_cursor(g_tx, g_ty);
         g_homing = 0, g_aiming = g_finger, g_sent = 0;
         return;
     }
@@ -234,7 +401,34 @@ static void aim_step(void) {
         }
         g_sent = 0;
     }
-    int known = x >= 0 && y >= 0 && x < gw && y < gh;
+    int stage = in_stage();
+    /* DIAG (temporary): while the cursor is off its target, log its state every 30 frames */
+    if (!at_target(x, y)) {
+        static unsigned dbg_frame, dbg_n;
+        if (dbg_n < 400 && g_frames - dbg_frame >= 30) {
+            int rx, ry, u, v;
+            hle_input_raw(&rx, &ry);
+            gun(&u, &v);
+            dbg_frame = g_frames, dbg_n++;
+            fprintf(stderr, "[diag] %s cursor %d,%d (hand %d,%d gun %d,%d input sum %d,%d) target %d,%d max %d,%d "
+                    "sent %d (%d,%d @%u) misses %d homing %d finger %d raw %d,%d handoff %u di %u frame %u\n",
+                    stage ? "stage" : "menu", x, y, (int)MEM32(VA_CURSOR_X), (int)MEM32(VA_CURSOR_Y), u, v,
+                    (int)MEM32(VA_DI_X), (int)MEM32(VA_DI_Y), g_tx, g_ty, mx, my, g_sent, g_sent_x, g_sent_y,
+                    g_sent_frame, g_misses, g_homing, g_finger, rx, ry, MEM32(VA_HAND_OFF), MEM32(0xDA0B58u), g_frames);
+        }
+    }
+    if (stage) {                                          /* the crosshair: no corner (it is the hand's) */
+        int dx, dy;
+        g_misses = 0;
+        if (!gun_motion(g_tx, g_ty, &dx, &dy)) {          /* there */
+            if (!g_finger) g_aiming = 0;
+            return;
+        }
+        hle_input_motion(dx, dy);
+        g_sent = 1, g_sent_x = x, g_sent_y = y, g_sent_frame = g_frames;
+        return;
+    }
+    int known = x >= 0 && y >= 0 && x <= mx && y <= my;
     if (!known || g_misses >= 2) {                        /* the corner method */
         hle_input_motion(-2 * gw, -2 * gh);
         g_homing = 1, g_sent_frame = g_frames, g_misses = 0;
@@ -245,7 +439,7 @@ static void aim_step(void) {
         if (!g_finger) g_aiming = 0;
         return;
     }
-    hle_input_motion(g_tx - x, g_ty - y);
+    move_cursor(g_tx - x, g_ty - y);
     g_sent = 1, g_sent_x = x, g_sent_y = y, g_sent_frame = g_frames;
 }
 
@@ -255,7 +449,7 @@ static int aim_settled(void) {
     if (!g_aiming || g_homing) return !g_homing;
     int x, y;
     cursor(&x, &y);
-    return (x == g_tx && y == g_ty) || g_frames - g_shoot_frame > 8;
+    return at_target(x, y) || g_frames - g_shoot_frame > 8;
 }
 
 static void frame(const uint8_t *px, int w, int h, int pitch, int bpp) {
@@ -330,6 +524,7 @@ static void poll(void) {
         hle_input_key(0, g_key_vk, g_key_scan);
         g_key_down = 0;
     }
+    type_step(now);
     g_started = 1;
     if (g_prev_poll) g_prev_poll();
 }

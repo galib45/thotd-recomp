@@ -4,5 +4,5 @@
 	branch = master
 [submodule "third_party/pcrecomp"]
 	path = third_party/pcrecomp
-	url = https://github.com/sp00nznet/pcrecomp
+	url = https://github.com/sp00nznet/pcrecomp.git
 	branch = main

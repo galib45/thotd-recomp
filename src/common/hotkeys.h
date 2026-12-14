@@ -26,13 +26,16 @@ int hk_toggle_grab(void);
 void hk_fps_frame(uint32_t now_ms);
 float hk_fps(void);
 
-/* The overlay's lines for the current state: up to three, NUL-terminated (24 bytes each).
- * Returns how many lines there are. */
-#define HK_OVERLAY_LINES 3
+/* A player's score (0 player 1, 1 player 2), read from the game's memory; 0 outside a game. */
+int hk_score(int player);
+
+/* The overlay's lines for the current state: FPS, the score (player 2's after player 1's when it
+ * is not 0), the grab and the window mode, NUL-terminated (24 bytes each). Returns how many. */
+#define HK_OVERLAY_LINES 4
 int hk_overlay_lines(char lines[HK_OVERLAY_LINES][24], int fullscreen);
 
 /* Text in the 5x7 font, drawn at an integer scale: plot(ctx, x, y) is called for each
- * lit pixel. Returns the text's width in pixels. Glyphs: A B D F G I L N O P R S U W,
+ * lit pixel. Returns the text's width in pixels. Glyphs: A B C D E F G I L N O P R S U W,
  * digits, '.', space; any other character is a space. */
 int hk_text(const char *s, int x, int y, int scale, void (*plot)(void *ctx, int x, int y), void *ctx);
 
@@ -43,8 +46,8 @@ int hk_text(const char *s, int x, int y, int scale, void (*plot)(void *ctx, int 
  * is drawn at scale HK_OVERLAY_SCALE, 4 pixels in from the corner. */
 #define HK_BOX_X 8
 #define HK_BOX_Y 8
-#define HK_BOX_W 128
-#define HK_BOX_H 56
+#define HK_BOX_W 128                /* the narrowest box; a host widens it to its longest line */
+#define HK_BOX_H 72                 /* four lines */
 #define HK_OVERLAY_SCALE 2
 
 #endif

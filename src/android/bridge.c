@@ -1,10 +1,9 @@
 /*
- * bridge.c - the Compose screens and the native side (bridge.h).
+ * bridge.c - the native side of the Compose screens (bridge.h).
  *
- * Kotlin calls the Java_org_thotdrecomp_Native_* functions below from the UI thread: the launcher's
- * requests are queued for SDL_main (bridge_wait_request), the controls for the game's thread
- * (controls.c), and a settings change too. Reads (the mode, the FPS, a setting's text) are plain
- * reads of values the game's thread writes.
+ * Kotlin calls the Java_org_thotdrecomp_Native_* functions below from the UI thread: the controls go to
+ * the game's thread (controls.c), and a settings change too. Reads (the mode, the FPS, a setting's text)
+ * are plain reads of values the game's thread writes.
  *
  * The native side calls org.thotdrecomp.Host's @JvmStatic functions from SDL_main's thread, a Java
  * thread SDL made, so FindClass sees the app's classes.
@@ -14,7 +13,6 @@
 
 #include <SDL2/SDL.h>
 #include <jni.h>
-#include <pthread.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -46,9 +44,6 @@ static void call_zs(const char *name, int z, const char *s) {
     (*env)->DeleteLocalRef(env, js);
 }
 
-void bridge_launcher(int ready, const char *note) { call_zs("onLauncher", ready, note); }
-void bridge_import_done(int ok, const char *error) { call_zs("onImportDone", ok, error); }
-
 void bridge_progress(double fraction, const char *line) {
     static Uint32 last;
     Uint32 now = SDL_GetTicks();
@@ -71,42 +66,14 @@ void bridge_game_started(void) {
     if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
 }
 
-/* ---- the launcher's requests ----------------------------------------------------------- */
-
-static pthread_mutex_t g_mx = PTHREAD_MUTEX_INITIALIZER;
-static pthread_cond_t g_cv = PTHREAD_COND_INITIALIZER;
-static int g_req;
-static char g_req_arg[1100];
-
-int bridge_wait_request(char *arg, size_t n) {
-    pthread_mutex_lock(&g_mx);
-    while (!g_req) {
-        pthread_mutex_unlock(&g_mx);
-        SDL_PumpEvents();                       /* SDL's Android events (pause, resume) keep moving */
-        pthread_mutex_lock(&g_mx);
-        if (g_req) break;
-        struct timespec ts;
-        clock_gettime(CLOCK_REALTIME, &ts);
-        ts.tv_nsec += 50 * 1000000L;
-        if (ts.tv_nsec >= 1000000000L) ts.tv_sec++, ts.tv_nsec -= 1000000000L;
-        pthread_cond_timedwait(&g_cv, &g_mx, &ts);
-    }
-    int r = g_req;
-    if (arg && n) snprintf(arg, n, "%s", g_req_arg);
-    g_req = REQ_NONE;
-    pthread_mutex_unlock(&g_mx);
-    return r;
-}
-
-JNIEXPORT void JNICALL Java_org_thotdrecomp_Native_request(JNIEnv *env, jclass cls, jint what, jstring arg) {
-    (void)cls;
-    const char *s = arg ? (*env)->GetStringUTFChars(env, arg, NULL) : NULL;
-    pthread_mutex_lock(&g_mx);
-    g_req = what;
-    snprintf(g_req_arg, sizeof g_req_arg, "%s", s ? s : "");
-    pthread_cond_signal(&g_cv);
-    pthread_mutex_unlock(&g_mx);
-    if (s) (*env)->ReleaseStringUTFChars(env, arg, s);
+void bridge_failed(const char *message) {
+    JNIEnv *env = env_host();
+    if (!env) return;
+    jmethodID m = (*env)->GetStaticMethodID(env, g_host, "onFailed", "(Ljava/lang/String;)V");
+    jstring js = (*env)->NewStringUTF(env, message ? message : "");
+    if (m) (*env)->CallStaticVoidMethod(env, g_host, m, js);
+    if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+    (*env)->DeleteLocalRef(env, js);
 }
 
 /* ---- the controls and the game's state ------------------------------------------------- */
@@ -133,9 +100,16 @@ JNIEXPORT jint JNICALL Java_org_thotdrecomp_Native_mode(JNIEnv *env, jclass cls)
 
 JNIEXPORT jstring JNICALL Java_org_thotdrecomp_Native_fps(JNIEnv *env, jclass cls) {
     (void)cls;
-    char l[HK_OVERLAY_LINES][24];
+    char l[HK_OVERLAY_LINES][24], s[64];
     hk_overlay_lines(l, 1);
-    return (*env)->NewStringUTF(env, l[0]);    /* "FPS 59.9" */
+    snprintf(s, sizeof s, "%s\n%s", l[0], l[1]);   /* "FPS 59.9" and "SCORE 8408" (the grab and the window: not here) */
+    return (*env)->NewStringUTF(env, s);
+}
+
+/* A typed character for the name entry (controls.c). */
+JNIEXPORT void JNICALL Java_org_thotdrecomp_Native_type(JNIEnv *env, jclass cls, jint c) {
+    (void)env, (void)cls;
+    controls_type(c);
 }
 
 /* ---- the settings (hostmenu.c's rows) ---------------------------------------------------- */

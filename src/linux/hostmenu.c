@@ -4,7 +4,7 @@
  * Window    Windowed or Fullscreen (F11 does the same). Windowed opens at the largest whole multiple
  *           of 640x480 (up to 4x) that fits the display's usable area. A larger window is not clamped by
  *           SDL and breaks pcrecomp's pointer confinement, so the size is always clamped.
- * Native    Off, or 2x, 3x, 4x: the game's polygons redrawn at that size (nxrender.c, Linux only).
+ * Native    Off, or 2x, 3x, 4x: the game's polygons redrawn at that size (src/common/nxcore.c).
  * Filter    How the game's own picture is scaled. It has no effect while Native is on.
  *
  * Android (src/android): there is no Window row (the game always fills the screen; full screen is
@@ -25,8 +25,7 @@
 #include "hostmenu.h"
 #include "win32hle.h"
 
-void nx_set_scale(int n);              /* nxrender.c */
-int nx_current_scale(void);            /* nxrender.c */
+#include "nxcore.h"
 
 enum { ROW_WINDOW, ROW_NATIVE, ROW_FILTER, ROWS };
 

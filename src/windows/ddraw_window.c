@@ -19,9 +19,21 @@
  *                         and the back buffer it renders into.
  *   Flip                  presents the back buffer: through the palette the
  *                         game set (read each frame, so its fades show) into
- *                         a 32-bit DIB, scaled into the window, then waits
- *                         for the next 60 Hz tick as a real flip waits for
- *                         the vertical blank.
+ *                         a 32-bit DIB, then the window's frame is composed
+ *                         (below), then waits for the next 60 Hz tick as a
+ *                         real flip waits for the vertical blank.
+ *
+ * The window's frame. Each present is composed in a bitmap the size of the
+ * client area, then copied to the window in one BitBlt (nothing flickers):
+ *   - the picture, 4:3, as large as the client area allows, black bars beside
+ *     it: the game's own 640x480 frame (scaled nearest, or smooth: the F9
+ *     panel's Filter), or with Native on the N x picture of the game's polygons
+ *     (src/common/nxcore.c, made on a worker thread);
+ *   - the F10 box or, while it is open, the F9 settings panel (laid out by
+ *     src/common/ovdraw.c, its text in the system's font: ovtext.c), blended
+ *     over the top-left corner.
+ * The same present passes the game's frame on: to the N x renderer at each
+ * Flip, and to the FPS count, THOTD_DUMP, THOTD_CAPDIR and THOTD_REPLAY.
  *
  * The hooks are in ddraw.dll's vtables, shared by every object of a class,
  * so they are placed once, before the game runs, on objects made here.
@@ -39,7 +51,12 @@
  * keeps 4:3 in a window of any shape. The cursor is hidden over the picture
  * (as the game does) and kept in the window while it has the focus: the game
  * aims with DirectInput's relative mouse, and a pointer that left the window
- * would click outside it.
+ * would click outside it. While the F9 panel is open the pointer is shown and
+ * free, and the window's keys and clicks are the panel's.
+ *
+ * Host keys: F11 borderless full screen, F10 the overlay, F9 the settings
+ * panel, Ctrl+G the mouse grab, and F8 a one-frame capture (only with
+ * THOTD_CAPDIR set: Windows has no SIGUSR1).
  */
 #define WIN32_LEAN_AND_MEAN
 #define COBJMACROS
@@ -51,7 +68,14 @@
 #include <string.h>
 
 #include "ddraw_window.h"
+#include "capcore.h"
+#include "framedump.h"
+#include "hostmenu.h"
+#include "hostpanel.h"
 #include "hotkeys.h"   /* F11 fullscreen, F10 overlay (FPS), Ctrl+G mouse grab (src/common/hotkeys.c) */
+#include "nxcore.h"
+#include "ovdraw.h"
+#include "winhost.h"
 
 #define GAME_W 640
 #define GAME_H 480
@@ -59,8 +83,9 @@
 static HWND g_hwnd;
 static DWORD g_mode_w = GAME_W, g_mode_h = GAME_H, g_mode_bpp = 8;
 static volatile LONG g_frames;
+static int g_filter;                 /* 0 nearest, 1 smooth (the F9 panel's Filter) */
 
-/* ---- present: 8-bit surface -> palette -> DIB -> window ------------------- */
+/* ---- the game's frame: 8-bit surface -> palette -> DIB ------------------------ */
 static HDC g_dib_dc;
 static HBITMAP g_dib;
 static uint8_t *g_dib_bits;
@@ -78,22 +103,109 @@ static int dib_ensure(DWORD w, DWORD h) {
     return 1;
 }
 
-/* The DIB into the window: 4:3, as large as the client area allows, black
- * bars beside it. Nearest-neighbour: the game's pixels stay sharp. */
-static void blit_to_window(void) {
-    if (!g_hwnd || !g_dib || IsIconic(g_hwnd)) return;
+/* ---- the window's frame: composed off screen, then copied in one go ---------- */
+static HDC g_win_dc;
+static HBITMAP g_win_bmp;
+static uint32_t *g_win_bits;
+static int g_win_w, g_win_h;
+
+static int win_ensure(int w, int h) {
+    if (g_win_bmp && g_win_w == w && g_win_h == h) return 1;
+    if (g_win_bmp) DeleteObject(g_win_bmp), g_win_bmp = NULL;
+    if (!g_win_dc) g_win_dc = CreateCompatibleDC(NULL);
+    BITMAPINFO bi = { { sizeof(BITMAPINFOHEADER), (LONG)w, -(LONG)h, 1, 32, BI_RGB } };
+    g_win_bmp = CreateDIBSection(g_win_dc, &bi, DIB_RGB_COLORS, (void **)&g_win_bits, NULL, 0);
+    if (!g_win_bmp) return 0;
+    SelectObject(g_win_dc, g_win_bmp);
+    g_win_w = w, g_win_h = h;
+    return 1;
+}
+
+/* The picture's rectangle in a client area: 4:3, as large as it allows, centred. */
+static void fit_43(int cw, int ch, RECT *r) {
+    int w = cw, h = (int)((long long)cw * GAME_H / GAME_W);
+    if (h > ch) h = ch, w = (int)((long long)ch * GAME_W / GAME_H);
+    r->left = (cw - w) / 2, r->top = (ch - h) / 2;
+    r->right = r->left + w, r->bottom = r->top + h;
+}
+
+int ddw_picture_rect(RECT *r) {
+    if (!g_hwnd) return 0;
+    RECT rc;
+    GetClientRect(g_hwnd, &rc);
+    if (rc.right <= 0 || rc.bottom <= 0) return 0;
+    fit_43(rc.right, rc.bottom, r);
+    return 1;
+}
+
+/* The F10 box or the F9 panel, blended over the frame's top-left corner. */
+static void draw_box(int cw, int ch, int fullscreen) {
+    int w = 0, h = 0;
+    if (hp_is_open()) ov_build_panel(&w, &h);
+    else if (hk_overlay_on()) ov_build_overlay(fullscreen, &w, &h);
+    else return;
+    const uint32_t *src = ov_pixels();
+    for (int y = 0; y < h && OV_Y + y < ch; y++) {
+        const uint32_t *s = src + (size_t)y * OV_TEX_W;
+        uint32_t *d = g_win_bits + (size_t)(OV_Y + y) * g_win_w + OV_X;
+        for (int x = 0; x < w && OV_X + x < cw; x++) {
+            uint32_t a = s[x] >> 24;
+            if (!a) continue;
+            uint32_t p = d[x];
+            uint32_t r = ((s[x] >> 16 & 0xFF) * a + (p >> 16 & 0xFF) * (255 - a)) / 255;
+            uint32_t g = ((s[x] >> 8 & 0xFF) * a + (p >> 8 & 0xFF) * (255 - a)) / 255;
+            uint32_t b = ((s[x] & 0xFF) * a + (p & 0xFF) * (255 - a)) / 255;
+            d[x] = r << 16 | g << 8 | b;
+        }
+    }
+}
+
+static int g_borderless;             /* F11: the window fills its monitor with no frame */
+
+/* Composes the window's frame and copies it to the window. Also the WM_PAINT answer: the last
+ * frame again, after a resize or when uncovered. */
+static void show_frame(void) {
+    if (!g_hwnd || IsIconic(g_hwnd)) return;
     RECT rc;
     GetClientRect(g_hwnd, &rc);
     int cw = rc.right, ch = rc.bottom;
-    if (cw <= 0 || ch <= 0) return;
-    int w = cw, h = (int)((long long)cw * g_dib_h / g_dib_w);
-    if (h > ch) h = ch, w = (int)((long long)ch * g_dib_w / g_dib_h);
-    int x = (cw - w) / 2, y = (ch - h) / 2;
+    if (cw <= 0 || ch <= 0 || !win_ensure(cw, ch)) return;
+    RECT pr;
+    fit_43(cw, ch, &pr);
+    int x = pr.left, y = pr.top, w = pr.right - pr.left, h = pr.bottom - pr.top;
+    if (x > 0) PatBlt(g_win_dc, 0, 0, x, ch, BLACKNESS), PatBlt(g_win_dc, x + w, 0, cw - x - w, ch, BLACKNESS);
+    if (y > 0) PatBlt(g_win_dc, 0, 0, cw, y, BLACKNESS), PatBlt(g_win_dc, 0, y + h, cw, ch - y - h, BLACKNESS);
+
+    int drawn = 0;
+    if (nx_current_scale() >= 2) {           /* Native: the newest N x picture, held under its lock */
+        double t0 = nx_host_ms();
+        nx_pic p;
+        nx_pic_lock(&p);
+        if (p.have && p.n >= 2) {
+            BITMAPINFO bi = { { sizeof(BITMAPINFOHEADER), NX_GW * p.n, -(NX_GH * p.n), 1, 32, BI_RGB } };
+            SetStretchBltMode(g_win_dc, COLORONCOLOR);
+            StretchDIBits(g_win_dc, x, y, w, h, 0, 0, NX_GW * p.n, NX_GH * p.n, p.px, &bi, DIB_RGB_COLORS, SRCCOPY);
+            drawn = 1;
+        }
+        nx_pic_unlock(drawn);
+        if (drawn) nx_note_draw(nx_host_ms() - t0);
+    }
+    if (!drawn && g_dib) {
+        if (g_filter == 1) {
+            SetStretchBltMode(g_win_dc, HALFTONE);
+            SetBrushOrgEx(g_win_dc, 0, 0, NULL);
+        } else {
+            SetStretchBltMode(g_win_dc, COLORONCOLOR);
+        }
+        StretchBlt(g_win_dc, x, y, w, h, g_dib_dc, 0, 0, g_dib_w, g_dib_h, SRCCOPY);
+    } else if (!drawn) {
+        PatBlt(g_win_dc, x, y, w, h, BLACKNESS);
+    }
+    GdiFlush();
+    draw_box(cw, ch, g_borderless);
+
     HDC wdc = GetDC(g_hwnd);
-    if (x > 0) PatBlt(wdc, 0, 0, x, ch, BLACKNESS), PatBlt(wdc, x + w, 0, cw - x - w, ch, BLACKNESS);
-    if (y > 0) PatBlt(wdc, 0, 0, cw, y, BLACKNESS), PatBlt(wdc, 0, y + h, cw, ch - y - h, BLACKNESS);
-    SetStretchBltMode(wdc, COLORONCOLOR);
-    StretchBlt(wdc, x, y, w, h, g_dib_dc, 0, 0, g_dib_w, g_dib_h, SRCCOPY);
+    BitBlt(wdc, 0, 0, cw, ch, g_win_dc, 0, 0, SRCCOPY);
     ReleaseDC(g_hwnd, wdc);
 }
 
@@ -105,19 +217,21 @@ static RECT g_place;                 /* where the player has the window */
 /* F11: the window fills its monitor with no frame (and back). The picture scales to
  * the client area, so it fills the monitor too, with its 4:3 bars. Its size and place
  * are kept for the way back. */
-static int g_borderless;
+static void borderless_place(void) {
+    MONITORINFO mi = { sizeof mi };
+    GetMonitorInfoA(MonitorFromWindow(g_hwnd, MONITOR_DEFAULTTONEAREST), &mi);
+    DWORD style = (DWORD)GetWindowLongA(g_hwnd, GWL_STYLE);
+    SetWindowLongA(g_hwnd, GWL_STYLE, (LONG)((style & ~(WS_CAPTION | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX))
+                                             | WS_POPUP));
+    SetWindowPos(g_hwnd, HWND_NOTOPMOST, mi.rcMonitor.left, mi.rcMonitor.top, mi.rcMonitor.right - mi.rcMonitor.left,
+                 mi.rcMonitor.bottom - mi.rcMonitor.top, SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+}
 
 static void toggle_fullscreen(void) {
     if (!g_hwnd) return;
     if (!g_borderless) {
         GetWindowRect(g_hwnd, &g_place);
-        MONITORINFO mi = { sizeof mi };
-        GetMonitorInfoA(MonitorFromWindow(g_hwnd, MONITOR_DEFAULTTONEAREST), &mi);
-        DWORD style = (DWORD)GetWindowLongA(g_hwnd, GWL_STYLE);
-        SetWindowLongA(g_hwnd, GWL_STYLE, (LONG)((style & ~(WS_CAPTION | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX))
-                                                 | WS_POPUP));
-        SetWindowPos(g_hwnd, HWND_NOTOPMOST, mi.rcMonitor.left, mi.rcMonitor.top, mi.rcMonitor.right - mi.rcMonitor.left,
-                     mi.rcMonitor.bottom - mi.rcMonitor.top, SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+        borderless_place();
         g_borderless = 1;
     } else {
         DWORD style = (DWORD)GetWindowLongA(g_hwnd, GWL_STYLE);
@@ -126,18 +240,53 @@ static void toggle_fullscreen(void) {
                      g_place.bottom - g_place.top, SWP_FRAMECHANGED | SWP_SHOWWINDOW);
         g_borderless = 0;
     }
-    fprintf(stderr, "[keys] fullscreen %s (F11)\n", g_borderless ? "on" : "off");
-    blit_to_window();
+    fprintf(stderr, "[keys] fullscreen %s\n", g_borderless ? "on" : "off");
+    show_frame();
+}
+
+HWND ddw_window(void) { return g_hwnd; }
+int ddw_is_fullscreen(void) { return g_borderless; }
+void ddw_set_fullscreen(int on) { if ((on != 0) != (g_borderless != 0)) toggle_fullscreen(); }
+int ddw_filter(void) { return g_filter; }
+void ddw_set_filter(int smooth) { g_filter = smooth ? 1 : 0; show_frame(); }
+
+/* The panel opened or closed: the pointer is shown and free while it is open, and the game's grab
+ * comes back after. */
+void ddw_panel_changed(int open) {
+    if (open && g_clipped) ClipCursor(NULL), g_clipped = 0;
+    if (g_hwnd) {
+        POINT p;                     /* the pointer's shape now, not at its next move */
+        if (GetCursorPos(&p) && WindowFromPoint(p) == g_hwnd) SetCursor(open ? LoadCursorA(NULL, IDC_ARROW) : NULL);
+    }
+    show_frame();
+}
+
+static int is_mouse_input(UINT m) {
+    return m == WM_LBUTTONDOWN || m == WM_LBUTTONUP || m == WM_LBUTTONDBLCLK || m == WM_RBUTTONDOWN ||
+           m == WM_RBUTTONUP || m == WM_RBUTTONDBLCLK || m == WM_MBUTTONDOWN || m == WM_MBUTTONUP ||
+           m == WM_MOUSEWHEEL;
 }
 
 static LRESULT CALLBACK window_proc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
     switch (m) {
     case WM_KEYDOWN: case WM_SYSKEYDOWN: {   /* the host's keys; a repeat (bit 30) does nothing */
-        if ((lp >> 30) & 1) break;
-        if (wp == VK_F11) { toggle_fullscreen(); return 0; }
+        int repeat = (lp >> 30) & 1;
+        if (wp == VK_F9) {
+            if (!repeat) hp_toggle();
+            return 0;
+        }
+        if (hp_is_open()) { if (!repeat || wp == VK_UP || wp == VK_DOWN) hp_key((int)wp, 1); return 0; }
+        if (repeat) break;
+        if (wp == VK_F11) { toggle_fullscreen(); hm_save(); return 0; }
         if (wp == VK_F10) {
             hk_toggle_overlay();
             fprintf(stderr, "[keys] overlay %s (F10)\n", hk_overlay_on() ? "on" : "off");
+            show_frame();
+            return 0;
+        }
+        if (wp == VK_F8 && cap_enabled()) {
+            cap_arm();
+            fprintf(stderr, "[keys] capture armed (F8)\n");
             return 0;
         }
         if (wp == 'G' && (GetKeyState(VK_CONTROL) & 0x8000)) {
@@ -148,28 +297,39 @@ static LRESULT CALLBACK window_proc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
         }
         break;
     }
+    case WM_KEYUP: case WM_SYSKEYUP:
+        if (wp == VK_F9) return 0;
+        if (hp_is_open()) { hp_key((int)wp, 0); return 0; }
+        break;
+    case WM_CHAR: case WM_SYSCHAR:
+        if (hp_is_open()) return 0;
+        break;
+    case WM_LBUTTONUP:               /* on release: a click on Close must not leave the button held for the gun */
+        if (hp_is_open()) { hp_click((short)LOWORD(lp), (short)HIWORD(lp)); show_frame(); return 0; }
+        break;
     case WM_WINDOWPOSCHANGING:       /* not the game's: it pins the client area to (0,0) */
         return DefWindowProcA(w, m, wp, lp);
     case WM_SETCURSOR:               /* the game hides it everywhere; the frame keeps its arrows */
         if (LOWORD(lp) != HTCLIENT) return DefWindowProcA(w, m, wp, lp);
-        SetCursor(NULL);
+        SetCursor(hp_is_open() ? LoadCursorA(NULL, IDC_ARROW) : NULL);
         return TRUE;
     case WM_PAINT: {                 /* the last frame again: after a resize, or uncovered */
         PAINTSTRUCT ps;
         BeginPaint(w, &ps);
         EndPaint(w, &ps);
-        blit_to_window();
+        show_frame();
         return 0;
     }
     case WM_ERASEBKGND:
         return 1;
     case WM_EXITSIZEMOVE:            /* the player moved or sized it: keep that */
-        if (!IsIconic(w) && !IsZoomed(w)) GetWindowRect(w, &g_place);
+        if (!IsIconic(w) && !IsZoomed(w) && !g_borderless) GetWindowRect(w, &g_place);
         break;
     case WM_ACTIVATE:
         if (LOWORD(wp) == WA_INACTIVE && g_clipped) ClipCursor(NULL), g_clipped = 0;
         break;
     }
+    if (hp_is_open() && is_mouse_input(m)) return 0;   /* the panel's, not the game's */
     return CallWindowProcA(g_game_proc, w, m, wp, lp);
 }
 
@@ -208,7 +368,10 @@ static void first_place(void) {
 static void window_update(void) {
     if (!g_hwnd) return;
     subclass();
-    if (!g_placed || g_replace) {
+    if (g_placed && g_replace && g_borderless) {   /* a mode change moved it: full screen again */
+        g_replace = 0;
+        borderless_place();
+    } else if (!g_placed || g_replace) {
         DWORD style = (DWORD)GetWindowLongA(g_hwnd, GWL_STYLE);
         if (!(style & WS_CAPTION))   /* a title to move it by, a frame to size it by */
             SetWindowLongA(g_hwnd, GWL_STYLE, (LONG)((style & ~WS_POPUP) | WS_OVERLAPPEDWINDOW));
@@ -221,8 +384,16 @@ static void window_update(void) {
             fprintf(stderr, "[ddraw] window %ldx%ld at %ld,%ld\n", g_place.right - g_place.left,
                     g_place.bottom - g_place.top, g_place.left, g_place.top);
         g_placed = 1, g_replace = 0;
+        /* The game's window shows our icon: the executable's resource 1 (assets/app.rc), not the
+         * game's own. */
+        HICON icon = LoadIconA(GetModuleHandleA(NULL), MAKEINTRESOURCEA(1));
+        if (icon) {
+            SendMessageA(g_hwnd, WM_SETICON, ICON_BIG, (LPARAM)icon);
+            SendMessageA(g_hwnd, WM_SETICON, ICON_SMALL, (LPARAM)icon);
+        }
+        hm_apply_saved();            /* the saved settings, once the window exists and is placed */
     }
-    if (hk_grab_on() && GetForegroundWindow() == g_hwnd && !IsIconic(g_hwnd)) {
+    if (hk_grab_on() && !hp_is_open() && GetForegroundWindow() == g_hwnd && !IsIconic(g_hwnd)) {
         RECT rc;
         GetClientRect(g_hwnd, &rc);
         MapWindowPoints(g_hwnd, NULL, (POINT *)&rc, 2);
@@ -252,65 +423,63 @@ static void vblank(void) {
     }
 }
 
+/* nxcore.h: the renderer's clock, the performance counter in milliseconds. */
+double nx_host_ms(void) {
+    static LARGE_INTEGER f;
+    LARGE_INTEGER now;
+    if (!f.QuadPart) QueryPerformanceFrequency(&f);
+    QueryPerformanceCounter(&now);
+    return (double)now.QuadPart * 1000.0 / (double)f.QuadPart;
+}
+
 /* ---- IDirectDrawSurface (v1) ----------------------------------------------- */
 static IDirectDrawSurfaceVtbl g_surf1;        /* the originals */
 static IDirectDrawSurface *g_front1, *g_back1;
 static IDirectDrawPalette *g_pal1;            /* what the game set on either */
 
-/* The overlay (F10): drawn into the DIB, which is built fresh for each frame, so
- * nothing is left behind. */
-typedef struct { uint32_t *px; DWORD w, h; uint32_t colour; } dib_draw_t;
-
-static void dib_plot(void *c, int x, int y) {
-    dib_draw_t *d = c;
-    if (x >= 0 && y >= 0 && (DWORD)x < d->w && (DWORD)y < d->h) d->px[(size_t)y * d->w + x] = d->colour;
-}
-
-static void draw_overlay(void) {
-    uint32_t *px = (uint32_t *)g_dib_bits;
-    for (int y = HK_BOX_Y; y < HK_BOX_Y + HK_BOX_H && (DWORD)y < g_dib_h; y++)
-        for (int x = HK_BOX_X; x < HK_BOX_X + HK_BOX_W && (DWORD)x < g_dib_w; x++)
-            px[(size_t)y * g_dib_w + x] = 0;
-    char lines[HK_OVERLAY_LINES][24];
-    int n = hk_overlay_lines(lines, g_borderless);
-    dib_draw_t d = { px, g_dib_w, g_dib_h, 0x00FFFFFFu };
-    for (int i = 0; i < n; i++)
-        hk_text(lines[i], HK_BOX_X + 4, HK_BOX_Y + 4 + i * HK_LINE_H(HK_OVERLAY_SCALE), HK_OVERLAY_SCALE, dib_plot, &d);
-}
-
-static void present1(IDirectDrawSurface *src) {
+/* One shown frame. flip: it came from the game's Flip (the N x renderer takes the frame there). */
+static void present1(IDirectDrawSurface *src, int flip) {
     DDSURFACEDESC d = { sizeof d };
     if (FAILED(g_surf1.Lock(src, NULL, &d, DDLOCK_WAIT | DDLOCK_READONLY, NULL))) return;
     if (!dib_ensure(d.dwWidth, d.dwHeight)) { g_surf1.Unlock(src, NULL); return; }
     if (d.ddpfPixelFormat.dwRGBBitCount == 8) {
-        PALETTEENTRY pe[256] = { 0 };
+        PALETTEENTRY pe[256];
+        memset(pe, 0, sizeof pe);
         uint32_t lut[256];
         if (g_pal1) IDirectDrawPalette_GetEntries(g_pal1, 0, 0, 256, pe);
         for (int i = 0; i < 256; i++) lut[i] = (uint32_t)pe[i].peRed << 16 | (uint32_t)pe[i].peGreen << 8 | pe[i].peBlue;
+        const uint8_t *px = (const uint8_t *)d.lpSurface;
         for (DWORD y = 0; y < d.dwHeight; y++) {
-            const uint8_t *in = (const uint8_t *)d.lpSurface + (size_t)y * d.lPitch;
+            const uint8_t *in = px + (size_t)y * d.lPitch;
             uint32_t *out = (uint32_t *)g_dib_bits + (size_t)y * g_dib_w;
             for (DWORD x = 0; x < d.dwWidth; x++) out[x] = lut[in[x]];
         }
+        int w = (int)d.dwWidth, h = (int)d.dwHeight, pitch = (int)d.lPitch;
+        if (flip) nx_flip(px, w, h, pitch, 8, (const uint32_t *)pe);
+        framedump_frame(px, w, h, pitch, 8);
+        cap_frame(px, w, h, pitch, 8, (const uint32_t *)pe);
         g_surf1.Unlock(src, NULL);
     } else {
         g_surf1.Unlock(src, NULL);
+        if (flip) nx_flip(NULL, 0, 0, 0, 0, NULL);
+        cap_frame(NULL, 0, 0, 0, 0, NULL);
         HDC sdc;
-        if (FAILED(g_surf1.GetDC(src, &sdc))) return;
-        BitBlt(g_dib_dc, 0, 0, d.dwWidth, d.dwHeight, sdc, 0, 0, SRCCOPY);
-        g_surf1.ReleaseDC(src, sdc);
+        if (SUCCEEDED(g_surf1.GetDC(src, &sdc))) {
+            BitBlt(g_dib_dc, 0, 0, d.dwWidth, d.dwHeight, sdc, 0, 0, SRCCOPY);
+            g_surf1.ReleaseDC(src, sdc);
+        }
     }
     hk_fps_frame(GetTickCount());
-    if (hk_overlay_on()) draw_overlay();
+    in_frame();                      /* THOTD_REPLAY: the clock, and this frame's events */
     LONG n = InterlockedIncrement(&g_frames);
     if (n == 1 || n % 3600 == 0) fprintf(stderr, "[ddraw] frame %ld presented in the window\n", n);
     window_update();
-    blit_to_window();
+    show_frame();
 }
 
 static HRESULT STDMETHODCALLTYPE s1_Flip(IDirectDrawSurface *s, IDirectDrawSurface *to, DWORD flags) {
     if (s != g_front1) return g_surf1.Flip(s, to, flags);
-    present1(g_back1 ? g_back1 : g_front1);
+    present1(g_back1 ? g_back1 : g_front1, 1);
     vblank();
     return DD_OK;
 }
@@ -329,20 +498,20 @@ static HRESULT STDMETHODCALLTYPE s1_GetAttachedSurface(IDirectDrawSurface *s, DD
 static HRESULT STDMETHODCALLTYPE s1_Blt(IDirectDrawSurface *s, RECT *r, IDirectDrawSurface *src,
                                         RECT *sr, DWORD flags, DDBLTFX *fx) {
     HRESULT hr = g_surf1.Blt(s, r, src, sr, flags, fx);
-    if (s == g_front1) present1(s);
+    if (s == g_front1) present1(s, 0);
     return hr;
 }
 
 static HRESULT STDMETHODCALLTYPE s1_BltFast(IDirectDrawSurface *s, DWORD x, DWORD y,
                                             IDirectDrawSurface *src, RECT *sr, DWORD flags) {
     HRESULT hr = g_surf1.BltFast(s, x, y, src, sr, flags);
-    if (s == g_front1) present1(s);
+    if (s == g_front1) present1(s, 0);
     return hr;
 }
 
 static HRESULT STDMETHODCALLTYPE s1_Unlock(IDirectDrawSurface *s, void *p) {
     HRESULT hr = g_surf1.Unlock(s, p);
-    if (s == g_front1) present1(s);
+    if (s == g_front1) present1(s, 0);
     return hr;
 }
 
