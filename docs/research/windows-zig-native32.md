@@ -1,9 +1,10 @@
 # Windows build with zig cc: research notes
 
-Status: **open. Not verified on Windows.** Everything below was measured on this
-Linux machine (CachyOS, Wine/GE-Proton as the only Windows-compatible runtime).
-The open question is whether the zig-built Windows host runs the game the way
-the MSVC build does. That needs a real Windows machine.
+Status: **open. Compile and link checked; not run on Windows.** Sections 1 to 9 were
+measured on a Linux machine (CachyOS, Wine/GE-Proton as the only Windows-compatible runtime).
+Section 10 (2026-12-15) was done on the Windows 11 build machine with zig 0.17.1 from scoop: compile
+and link only. The open question is whether the zig-built Windows host runs the game the way the
+MSVC build does (the MSVC build itself has run on the maintainer's Windows 11 machine).
 
 Nothing in `third_party/pcrecomp` was changed. All experiments ran in `/tmp`.
 
@@ -81,7 +82,7 @@ PE header check (`pefile`):
 |---|---|---|
 | Machine | x86 (0x14C) | x86 |
 | ImageBase | 0x60000000 | 0x60000000 (`/BASE`) |
-| Subsystem | GUI (3) | GUI (`/SUBSYSTEM:WINDOWS`) |
+| Subsystem | GUI (2) | GUI (`/SUBSYSTEM:WINDOWS`), see section 10.4 (3 is console; the first zig link gave 3) |
 | Stack reserve | 0x40000 | 0x40000 (`/STACK`) |
 | Stack commit | 0x1000 | (MSVC default, not set) |
 | NX compat | on | on (`/NXCOMPAT`) |
@@ -291,3 +292,76 @@ another distribution's 32-bit build.
 - `/tmp/zigspike/full/` (not kept): the 42 object files and `ts_zig.exe`. Rebuild
   with the commands in section 2.
 - Proton logs were printed to the terminal, not saved.
+
+## 10. Latest findings (2026-12-15, Windows 11 build machine, zig 0.17.1 from scoop)
+
+Compile and link only. Nothing here was run. Earlier sections describe the `x86-windows-gnu` target;
+this section finds that `x86-windows-msvc` works better.
+
+### 10.1 Static CRT: yes, but zig does not bring the C runtime
+
+- zig ships no Windows C runtime libraries of its own. Its `x86-windows-gnu` target imports the
+  Universal CRT DLLs (`api-ms-win-crt-*`), as section 2.3 shows.
+- `x86-windows-msvc` links Microsoft's static CRT: `libcmt.lib`, `libvcruntime.lib` and `libucrt.lib`,
+  found in the installed Windows Kits and Visual Studio (`zig cc -v` shows the `lld-link -LIBPATH`
+  entries). The exe then imports only system DLLs, as the MSVC build does.
+- So a static CRT with zig needs the MSVC libraries on the build machine. That removes `cl.exe` and
+  the x86 prompt, but not the Visual Studio dependency: a bundled zig alone does not give players a
+  self-contained toolchain. The libraries come with the Visual Studio C++ workload (or the Build Tools).
+- Tried: `x86-windows-gnu` with Visual Studio's `libcmt.lib`. The link fails with duplicate symbols
+  (`___dyn_tls_init`, `__tls_index`) against the mingw CRT. Not viable.
+
+### 10.2 `x86-windows-msvc` builds the Windows host with no source changes
+
+- zig defines `_MSC_VER` (1933) and `_M_IX86` for this target, so native32.c's guard passes without any
+  command-line define.
+- The Windows headers use the MSVC layout. Probes resolve `DDSURFACEDESC.lPitch`,
+  `DDPIXELFORMAT.dwRGBBitCount` and `IMAGE_IMPORT_DESCRIPTOR.OriginalFirstThunk`, so
+  `src/windows/ddraw_window.c` and pcrecomp's `native32.c` need neither a shim nor an edit.
+- All 52 files of the Windows game compile with:
+  `-target x86-windows-msvc -O0 -w -fms-extensions -fasm-blocks -DWIN32 -D_WINDOWS -DRECOMP_FLAT_MEMORY -D_CRT_SECURE_NO_WARNINGS`.
+- One intrinsic is missing: `__writefsdword` (called by `native32.c` and `vb6rt.c`). zig's headers do
+  not provide it, and the link fails with `undefined symbol: ___writefsdword`. The spike defined it
+  as `void __writefsdword(unsigned long off, unsigned long v) { __asm__ volatile("movl %1, %%fs:(%0)" : : "r"(off), "r"(v) : "memory"); }`
+  in its own file. `__readfsdword`, `__cpuidex` and `__rdtsc` resolved without help.
+
+### 10.3 `x86-windows-gnu` with a header shim (fallback)
+
+- Defining `_MSC_VER` with the gnu target makes mingw's headers use named unions (`DUMMYUNIONNAME`
+  becomes `u`), so the MSVC-style member access fails (section 10.2's probes, 4 errors).
+- `src/windows/zig/zig_msvc_compat.h` defines `DUMMYUNIONNAME` and `DUMMYSTRUCTNAME` (and their
+  numbered forms) as empty. Passed with `-include`, all 52 files compile. `DIRECTDRAW_VERSION` is not
+  needed. Kept as a fallback; the msvc target above is simpler.
+
+### 10.4 Link
+
+- Subsystem: `-mwindows` alone gave subsystem 3 (console) with both targets. `-Wl,--subsystem,windows`
+  gives 2. Without `-Wl,--entry,mainCRTStartup` on the msvc target, lld picks `WinMainCRTStartup` and
+  fails with `undefined symbol: _WinMain@16`.
+- zig's linker wrapper rejects MSVC-style `/BASE:`, `/SUBSYSTEM:`, `/FIXED:NO` and `/STACK:` arguments
+  (`error: unsupported linker arg`). Use the `--` forms below.
+- Command that linked (msvc target, `obj/*.o` from 10.2 plus the `__writefsdword` object):
+
+  ```
+  zig cc -target x86-windows-msvc -mwindows -o thotd_zig_msvc.exe obj/*.o fsfill.o \
+    -Wl,--subsystem,windows -Wl,--entry,mainCRTStartup \
+    -Wl,--image-base,0x60000000 -Wl,--no-dynamicbase -Wl,--stack,0x40000 \
+    -luser32 -lgdi32 -lole32 -ladvapi32 -lwinmm -lshell32 -lcomdlg32 -lcomctl32
+  ```
+
+- Result (`-O0`, debug info): 83.6 MB, subsystem 2 (GUI), image base 0x60000000, x86, stack reserve
+  0x40000, `NX` and no dynamic base as the MSVC target. Imports: USER32, GDI32, ole32, ADVAPI32, WINMM,
+  SHELL32, KERNEL32 and ntdll. The MSVC build imports the same DLLs apart from ntdll.
+- The `h.c` probe (`printf`, `malloc`) built with the msvc target runs and prints `hi 1`, so the
+  static CRT works on this machine. Its imports are KERNEL32 and ntdll only.
+
+### 10.5 Not done
+
+- **Not run** on Windows: running the game opens its window on the user's screen. The exe is at
+  `%TEMP%\zigspike\thotd_zig_msvc.exe`; it needs the `game\` folder beside it to start.
+- `-O2` (the `PCRECOMP_GEN_OPT` build) and the size and speed of an optimised build: not measured.
+- Not in CMake. A zig configuration would need its own build folder and a CMake option.
+- The section 7 questions (the memory layout under zig, and whether it needs the relaunch hold) are
+  still open, and need the Windows run.
+- The `__writefsdword` definition and the shim header are spike code. Before any real zig build, the
+  intrinsic needs a proper file in the repo.
