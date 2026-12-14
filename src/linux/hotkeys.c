@@ -14,6 +14,9 @@
 #include "win32hle.h"
 #include "hostmenu.h"
 #include "hostpanel.h"
+#ifdef __ANDROID__
+#include "controls.h"
+#endif
 
 static int g_grab_key_down;    /* the G of a Ctrl+G is down: its release is ours too */
 
@@ -71,5 +74,8 @@ void hk_linux_install(void) {
     hle_screen_frame_hook = frame_hook;
     hm_load();                                     /* the saved settings, applied at the first present */
     hp_install();                                  /* the event filter: the F9 panel takes the game's input while open */
+#ifdef __ANDROID__
+    controls_install();                            /* after hp_install: its filter chains the panel's (src/android/controls.c) */
+#endif
     fprintf(stderr, "[keys] F11 fullscreen, F10 overlay (FPS), F9 host settings panel, Ctrl+G mouse grab\n");
 }

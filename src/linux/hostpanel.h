@@ -15,5 +15,6 @@ int hp_is_open(void);
 int hp_selected(void);                             /* the row the keys act on */
 void hp_frame(void);                               /* once per present, on the video thread: the kept input */
 int hp_hit(int x, int y, int *row, int *part);     /* overlay.c: the row and part under a window pixel; 0 if none */
+void hp_click(int x, int y);                       /* a click at a window pixel */
 
 #endif

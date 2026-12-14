@@ -93,6 +93,17 @@ void hp_toggle(void) {
     fprintf(stderr, "[panel] %s (F9), pointer %s\n", g_open ? "open" : "closed", SDL_ShowCursor(SDL_QUERY) ? "shown" : "hidden");
 }
 
+/* A click or a tap at a window pixel: "<" or ">" changes a row, a row's label selects it, Close closes. */
+void hp_click(int x, int y) {
+    int close = hm_row_count();
+    int row = 0, part = 0;
+    if (!g_open || !hp_hit(x, y, &row, &part)) return;
+    g_sel = row;
+    if (row == close) { hp_toggle(); return; }
+    if (part == HP_HIT_LEFT) hm_step(row, -1);
+    else if (part == HP_HIT_RIGHT) hm_step(row, +1);
+}
+
 /* The rows are the settings, then the Close button. */
 static void handle(const SDL_Event *e) {
     int close = hm_row_count();          /* the index of the Close button */
@@ -114,16 +125,9 @@ static void handle(const SDL_Event *e) {
         default:                    break;
         }
         break;
-    case SDL_MOUSEBUTTONDOWN: {
-        if (e->button.button != SDL_BUTTON_LEFT) break;
-        int row = 0, part = 0;
-        if (!hp_hit(e->button.x, e->button.y, &row, &part)) break;
-        g_sel = row;
-        if (row == close) { hp_toggle(); break; }
-        if (part == HP_HIT_LEFT) hm_step(row, -1);
-        else if (part == HP_HIT_RIGHT) hm_step(row, +1);
+    case SDL_MOUSEBUTTONDOWN:
+        if (e->button.button == SDL_BUTTON_LEFT) hp_click(e->button.x, e->button.y);
         break;
-    }
     default:
         break;
     }

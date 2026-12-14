@@ -1,0 +1,16 @@
+// The Android build of the game (thotd_recomp as libmain.so). Built by scripts/build_android.sh.
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+rootProject.name = 'thotd'
+include ':app'

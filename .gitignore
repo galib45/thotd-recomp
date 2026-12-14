@@ -21,3 +21,11 @@ game.bak/
 
 build-win-dev/
 build-linux-dev/
+
+# Android (scripts/build_android.sh)
+build-android/
+android/.gradle/
+android/build/
+android/app/build/
+android/app/.cxx/
+android/local.properties

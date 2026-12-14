@@ -7,6 +7,10 @@
  * Native    Off, or 2x, 3x, 4x: the game's polygons redrawn at that size (nxrender.c, Linux only).
  * Filter    How the game's own picture is scaled. It has no effect while Native is on.
  *
+ * Android (src/android): there is no Window row (the game always fills the screen; full screen is
+ * applied at the first present, which also hides the status bar), and Native starts at 2x when nothing
+ * is saved: the native path skips the game's own rasterizer, so it is also the cheaper one.
+ *
  * Saving. Every change is written to $XDG_CONFIG_HOME/thotd-recomp/settings.conf (or
  * ~/.config/thotd-recomp/settings.conf). The file is read at start-up, and its settings are applied at
  * the first present, when the window exists. THOTD_NATIVE, when set, still wins over the saved Native value.
@@ -27,6 +31,13 @@ int nx_current_scale(void);            /* nxrender.c */
 enum { ROW_WINDOW, ROW_NATIVE, ROW_FILTER, ROWS };
 
 static const char *k_row_title[] = { "Window", "Native", "Filter" };
+#ifdef __ANDROID__
+#define FIRST_ROW ROW_NATIVE            /* a phone: always full screen, no Window row */
+#else
+#define FIRST_ROW ROW_WINDOW
+#endif
+/* The panel's row index to a setting. */
+static int setting_of(int row) { return row + FIRST_ROW; }
 static const char *k_filters[] = { "sharp", "smooth", "crt", "nearest", "integer" };
 static const char *k_filter_help[] = {
     "sharp: crisp scaling of the game's picture, the default.",
@@ -163,6 +174,14 @@ void hm_save(void) {
 void hm_apply_saved(void) {
     if (g_applied) return;
     g_applied = 1;
+#ifdef __ANDROID__
+    set_fullscreen(1);
+    if (!g_have_saved) {
+        if (!getenv("THOTD_NATIVE")) apply_native(2);
+        fprintf(stderr, "[settings] first start: native %d\n", k_native_n[native_idx()]);
+        return;
+    }
+#endif
     if (!g_have_saved) return;
     sync_filter();
     if (g_saved_filter >= 0) g_filter = g_saved_filter;
@@ -175,12 +194,16 @@ void hm_apply_saved(void) {
 
 /* ---- the rows the panel shows ---- */
 
-int hm_row_count(void) { return ROWS; }
+int hm_row_count(void) { return ROWS - FIRST_ROW; }
 
-const char *hm_row_title(int row) { return row >= 0 && row < ROWS ? k_row_title[row] : ""; }
+const char *hm_row_title(int row) {
+    row = setting_of(row);
+    return row >= FIRST_ROW && row < ROWS ? k_row_title[row] : "";
+}
 
 /* The current value of a row, as the panel shows it. */
 void hm_row_value(int row, char *out, size_t n) {
+    row = setting_of(row);
     sync_filter();
     if (row == ROW_WINDOW) {
         snprintf(out, n, "%s", is_fullscreen() ? "fullscreen" : "windowed");
@@ -193,6 +216,7 @@ void hm_row_value(int row, char *out, size_t n) {
 
 /* One short line: what the row's current option does. */
 void hm_row_help(int row, char *out, size_t n) {
+    row = setting_of(row);
     sync_filter();
     if (row == ROW_WINDOW) {
         snprintf(out, n, "%s", is_fullscreen()
@@ -212,6 +236,7 @@ void hm_row_help(int row, char *out, size_t n) {
 
 /* One step in a row: dir is -1 (left, previous) or +1 (right, next). Window toggles either way. */
 void hm_step(int row, int dir) {
+    row = setting_of(row);
     sync_filter();
     if (row == ROW_WINDOW) {
         set_fullscreen(!is_fullscreen());

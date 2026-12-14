@@ -33,6 +33,29 @@
 #define mkdir_one(p) mkdir((p), 0755)
 #endif
 
+#if defined(__ANDROID__)
+#include <unistd.h>
+/* Android: a .bin chosen in the system's file picker is a file descriptor the app holds
+ * open, written into the app's copy of the cue sheet as /proc/self/fd/N
+ * (ThotdActivity.java). Opening that path again can be refused (the picked file's own
+ * folder need not be readable by the app), so the descriptor is duplicated instead. The
+ * copies share one file position: every read here seeks first, and they are not concurrent. */
+static FILE *open_rb(const char *path)
+{
+    int fd;
+    char tail;
+    if (sscanf(path, "/proc/self/fd/%d%c", &fd, &tail) == 1) {
+        int dup_fd = dup(fd);
+        FILE *f = dup_fd >= 0 ? fdopen(dup_fd, "rb") : NULL;
+        if (!f && dup_fd >= 0) close(dup_fd);
+        return f;
+    }
+    return fopen(path, "rb");
+}
+#else
+#define open_rb(path) fopen((path), "rb")
+#endif
+
 #define USER_BYTES 2048u
 #define PVD_FRAME 16u /* ISO 9660's primary volume descriptor */
 #define MAX_DEPTH 8
@@ -69,7 +92,7 @@ static void put_le16(uint8_t *p, uint16_t v) { p[0] = (uint8_t)v; p[1] = (uint8_
 
 static int file_size(const char *path, long long *size)
 {
-    FILE *f = fopen(path, "rb");
+    FILE *f = open_rb(path);
     if (!f) return 0;
     int ok = fseek64(f, 0, SEEK_END) == 0;
     long long n = ok ? (long long)ftell64(f) : -1;
@@ -217,7 +240,7 @@ typedef struct {
 static int reader_open(reader_t *r, const disc_t *d, char *err, size_t errn)
 {
     r->d = d;
-    r->f = fopen(d->bin, "rb");
+    r->f = open_rb(d->bin);
     if (!r->f) { set_err(err, errn, "cannot open %s", d->bin); return -1; }
     return 0;
 }

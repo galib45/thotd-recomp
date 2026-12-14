@@ -5,6 +5,11 @@
  * The whole track is read into memory when it starts (a track is at most
  * about 57 MB), so the audio callback never touches the disk. A track plays
  * once; stop() silences it at once.
+ *
+ * Android: SDL2 there plays through one device at a time, and win32hle's dsound
+ * opens it first (a second open fails: "Audio device already open", the music was
+ * silent). So no device is opened here: src/android/audio_mix.c gives the dsound
+ * device a callback that runs dsound's mixer and then music_mix_into below.
  */
 #include <SDL2/SDL.h>
 #include <stdio.h>
@@ -16,10 +21,39 @@
 
 #define WAV_HEADER 44
 
+#ifndef __ANDROID__
 static SDL_AudioDeviceID g_dev;
+#endif
 static uint8_t *g_buf;       /* the track's PCM, guarded by the device's lock */
 static size_t g_len, g_pos;
 
+#ifdef __ANDROID__
+#include <pthread.h>
+static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;   /* g_buf, g_len, g_pos */
+static int g_heard;                                           /* this track reached the mix (logged once) */
+static void lock(void) { pthread_mutex_lock(&g_lock); }
+static void unlock(void) { pthread_mutex_unlock(&g_lock); }
+static int open_device(void) { return 0; }
+
+/* Adds the playing track to `frames` frames of 16-bit stereo 44.1 kHz (the CD's own
+ * format, and the one audio_mix.c asks the device for), clipped. From the audio thread. */
+void music_mix_into(int16_t *out, int frames)
+{
+    lock();
+    size_t left = g_pos < g_len ? (g_len - g_pos) / 4 : 0;
+    size_t k = left < (size_t)frames ? left : (size_t)frames;
+    const uint8_t *src = g_buf + g_pos;
+    for (size_t i = 0; i < k * 2; i++) {
+        int v = out[i] + (int16_t)(src[2 * i] | src[2 * i + 1] << 8);   /* WAV: little-endian */
+        out[i] = (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v);
+    }
+    g_pos += k * 4;
+    int first = k && !g_heard;
+    if (first) g_heard = 1;
+    unlock();
+    if (first) fprintf(stderr, "[music] the track plays through the effects device\n");
+}
+#else
 static void fill(void *ud, Uint8 *out, int n)
 {
     (void)ud;
@@ -29,6 +63,9 @@ static void fill(void *ud, Uint8 *out, int n)
     if (k < (size_t)n) memset(out + k, 0, (size_t)n - k);   /* silence after the track's end */
     g_pos += k;
 }
+
+static void lock(void) { SDL_LockAudioDevice(g_dev); }
+static void unlock(void) { SDL_UnlockAudioDevice(g_dev); }
 
 static int open_device(void)
 {
@@ -49,6 +86,7 @@ static int open_device(void)
     SDL_PauseAudioDevice(g_dev, 0);
     return 0;
 }
+#endif
 
 static int music_start(const char *path)
 {
@@ -67,21 +105,26 @@ static int music_start(const char *path)
         return -1;
     }
     fclose(f);
-    SDL_LockAudioDevice(g_dev);
+    lock();
     free(g_buf);
     g_buf = pcm;
     g_len = (size_t)bytes - WAV_HEADER;
     g_pos = 0;
-    SDL_UnlockAudioDevice(g_dev);
+#ifdef __ANDROID__
+    g_heard = 0;
+#endif
+    unlock();
     return 0;
 }
 
 static void music_stop(void)
 {
+#ifndef __ANDROID__
     if (!g_dev) return;
-    SDL_LockAudioDevice(g_dev);
+#endif
+    lock();
     g_pos = g_len = 0;
-    SDL_UnlockAudioDevice(g_dev);
+    unlock();
 }
 
 static uint32_t now_ms(void) { return SDL_GetTicks(); }

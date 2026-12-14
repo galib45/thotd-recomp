@@ -34,21 +34,30 @@ file(TO_CMAKE_PATH "${THOTD_ROOT_DIR}" THOTD_ROOT_DIR)
 set(PCRECOMP "${CMAKE_SOURCE_DIR}/third_party/pcrecomp")   # a plain variable: a cached old path would win over this line
 set(RECOMP32 "${PCRECOMP}/runtime/recomp32")
 
+# Android (android/, scripts/build_android.sh): only the game, as libmain.so for SDL's
+# activity. The launcher, CUI and the lifter stay on the desktop.
+if(ANDROID)
+    set(THOTD_ANDROID ON)
+else()
+    set(THOTD_ANDROID OFF)
+endif()
+
 # -----------------------------------------------------------------------------
 # Submodules: say so early and clearly if they are missing.
 # -----------------------------------------------------------------------------
-if(NOT EXISTS "${CMAKE_SOURCE_DIR}/third_party/CUI/CMakeLists.txt")
+if(NOT THOTD_ANDROID AND NOT EXISTS "${CMAKE_SOURCE_DIR}/third_party/CUI/CMakeLists.txt")
     message(FATAL_ERROR "third_party/CUI is empty: run  git submodule update --init --recursive")
 endif()
+
+find_package(Threads REQUIRED)
 
 # -----------------------------------------------------------------------------
 # The launcher (default target). CUI is its window; see third_party/CUI.
 # -----------------------------------------------------------------------------
+if(NOT THOTD_ANDROID)
 set(CUI_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(CUI_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 add_subdirectory(third_party/CUI)
-
-find_package(Threads REQUIRED)
 
 add_executable(thotd_launcher
     src/launcher/main.c           # the window
@@ -74,6 +83,7 @@ add_custom_target(update_deps
     COMMAND git -C "${CMAKE_SOURCE_DIR}" submodule update --init --remote --recursive
     COMMENT "Updating pcrecomp and CUI to their newest commits"
     VERBATIM)
+endif()   # NOT THOTD_ANDROID
 
 # -----------------------------------------------------------------------------
 # The recompiled game (--target thotd_recomp). Not built by default: it needs the
@@ -142,19 +152,13 @@ if(WIN32)
     target_link_options(thotd_recomp PRIVATE /DEBUG)
 
 else()
-    find_package(PkgConfig QUIET)
-    pkg_check_modules(SDL2 sdl2)
-    pkg_check_modules(SDL2_TTF SDL2_ttf)
-    if(NOT SDL2_FOUND OR NOT SDL2_TTF_FOUND)
-        message(STATUS "SDL2 and SDL2_ttf are needed for thotd_recomp: only the launcher is configured")
-        return()
-    endif()
-
     # win32hle: every .c under runtime/win32hle except the selftests, which bring their own main.
     file(GLOB HLE_SOURCES "${PCRECOMP}/runtime/win32hle/*.c")
     list(FILTER HLE_SOURCES EXCLUDE REGEX "_selftest\\.c$")
 
-    add_executable(thotd_recomp EXCLUDE_FROM_ALL
+    # The SDL host. Linux builds it as a program; Android as libmain.so with src/android/main.c
+    # in front (SDL's activity calls SDL_main there, which calls the Linux main renamed below).
+    set(SDL_HOST_SOURCES
         src/linux/main.c             # boot: win32hle map / bind / run
         src/linux/gamebios.c         # gamebios.dll's four imports as win32hle shims
         src/linux/eh_host.c          # landing-pad runtime (recomp_eh_push/pop/owner/resume)
@@ -174,13 +178,67 @@ else()
         ${HLE_SOURCES}
     )
 
-    target_include_directories(thotd_recomp PRIVATE
-        ${RECOMP32}
-        ${PCRECOMP}/runtime/win32hle
-        ${SDL2_INCLUDE_DIRS}
-        ${SDL2_TTF_INCLUDE_DIRS}
-    )
-    target_link_libraries(thotd_recomp PRIVATE ${SDL2_LIBRARIES} ${SDL2_TTF_LIBRARIES} pthread m)
+    if(THOTD_ANDROID)
+        # SDL2 and SDL2_ttf from source (scripts/build_android.sh passes the folders), both
+        # shared: SDL's Java activity loads libSDL2.so, libSDL2_ttf.so, then libmain.so.
+        if(NOT SDL2_SRC OR NOT SDL2_TTF_SRC)
+            message(FATAL_ERROR "Android: set SDL2_SRC and SDL2_TTF_SRC (scripts/build_android.sh does)")
+        endif()
+        set(SDL_SHARED ON CACHE BOOL "" FORCE)
+        set(SDL_STATIC OFF CACHE BOOL "" FORCE)
+        set(SDL_TEST OFF CACHE BOOL "" FORCE)
+        add_subdirectory("${SDL2_SRC}" sdl2)
+        set(BUILD_SHARED_LIBS ON)
+        set(SDL2TTF_SAMPLES OFF CACHE BOOL "" FORCE)
+        set(SDL2TTF_INSTALL OFF CACHE BOOL "" FORCE)
+        set(SDL2TTF_VENDORED ON CACHE BOOL "" FORCE)
+        add_subdirectory("${SDL2_TTF_SRC}" sdl2_ttf)
+        set(BUILD_SHARED_LIBS OFF)
+        # The sources include <SDL2/SDL_ttf.h>; SDL_ttf's own tree has it at its top.
+        configure_file("${SDL2_TTF_SRC}/SDL_ttf.h" "${CMAKE_BINARY_DIR}/ttfinc/SDL2/SDL_ttf.h" COPYONLY)
+
+        add_library(thotd_recomp SHARED
+            src/android/main.c       # SDL_main: the game folder, logcat, then the Linux boot
+            src/android/bundle.c     # --with-data: the game data packed in the APK, unpacked on the first start
+            src/android/import.c     # otherwise: the game read from the player's .cue/.bin (file picker)
+            src/android/bridge.c     # the Compose screens (android/.../Ui.kt) and the native side (JNI)
+            src/android/audio_mix.c  # the CD music mixed into the effects device (SDL2 on Android plays one)
+            src/android/controls.c   # the on-screen joystick and buttons as the game's mouse and keys
+            src/launcher/disc.c      # the launcher's .cue/.bin reader
+            ${SDL_HOST_SOURCES})
+        set_target_properties(thotd_recomp PROPERTIES OUTPUT_NAME main)
+        # src/linux/main.c's main() becomes thotd_host_main, called by src/android/main.c.
+        set_source_files_properties(src/linux/main.c PROPERTIES COMPILE_DEFINITIONS main=thotd_host_main)
+        target_include_directories(thotd_recomp PRIVATE
+            ${RECOMP32}
+            ${PCRECOMP}/runtime/win32hle
+            "${CMAKE_BINARY_DIR}/sdl2/include"           # <SDL2/SDL.h> (SDL copies its headers here)
+            "${CMAKE_BINARY_DIR}/ttfinc"
+            src/launcher                                  # disc.h
+            src/android                                   # controls.h (hotkeys.c)
+            src/linux)                                    # hostpanel.h, hostmenu.h (src/android)
+        target_link_libraries(thotd_recomp PRIVATE SDL2::SDL2 SDL2_ttf log android m)
+        # 16 KB page devices (Android 15+) need 16 KB-aligned segments. The audio device's
+        # open goes to src/android/audio_mix.c, which adds the CD music to its callback.
+        target_link_options(thotd_recomp PRIVATE -Wl,-z,max-page-size=16384
+            -Wl,--wrap=SDL_OpenAudioDevice)
+    else()
+        find_package(PkgConfig QUIET)
+        pkg_check_modules(SDL2 sdl2)
+        pkg_check_modules(SDL2_TTF SDL2_ttf)
+        if(NOT SDL2_FOUND OR NOT SDL2_TTF_FOUND)
+            message(STATUS "SDL2 and SDL2_ttf are needed for thotd_recomp: only the launcher is configured")
+            return()
+        endif()
+        add_executable(thotd_recomp EXCLUDE_FROM_ALL ${SDL_HOST_SOURCES})
+        target_include_directories(thotd_recomp PRIVATE
+            ${RECOMP32}
+            ${PCRECOMP}/runtime/win32hle
+            ${SDL2_INCLUDE_DIRS}
+            ${SDL2_TTF_INCLUDE_DIRS}
+        )
+        target_link_libraries(thotd_recomp PRIVATE ${SDL2_LIBRARIES} ${SDL2_TTF_LIBRARIES} pthread m)
+    endif()
     # Calls to SDL_RenderPresent (pcrecomp's screen.c makes them) go to __wrap_SDL_RenderPresent
     # in src/linux/overlay.c, which draws the overlay first and calls the real one. No change
     # to pcrecomp is needed.

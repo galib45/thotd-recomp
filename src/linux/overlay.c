@@ -11,6 +11,8 @@
  * larger than the F10 box's, and each item has a smaller description line under it. Its layout and its
  * hit test (hp_hit) are in this file.
  *
+ * Android draws its own screens in Compose (android/.../Ui.kt): nothing here is shown there.
+ *
  * Text. The system's sans-serif font, found with fontconfig (fc-match), through SDL_ttf (already
  * linked for the launcher). Nothing is bundled and no font path is written in the code. Each size is
  * measured, so its capital H has the cap height the layout assumes.
@@ -58,10 +60,11 @@ static const int k_bmp[F_COUNT] = { 2, 2, 1 };         /* the built-in 5x7 font'
 #define P_CLOSE_H 40
 #define P_HINT_H 22
 #define P_ROW_TOP(i) (OV_PAD + P_LINE + (i) * (P_LINE + P_SUB + P_GAP))   /* row i's item line */
-#define P_CLOSE_TOP P_ROW_TOP(3)
-#define P_HINT_TOP (P_CLOSE_TOP + P_CLOSE_H + 12)
+#define P_CLOSE_TOP(n) P_ROW_TOP(n)                    /* after n rows */
+#define P_HINT_TOP(n) (P_CLOSE_TOP(n) + P_CLOSE_H + 12)
 #define PANEL_W (2 * OV_PAD + 480)
-#define PANEL_H (P_HINT_TOP + P_HINT_H + OV_PAD)
+#define PANEL_H_N(n) (P_HINT_TOP(n) + P_HINT_H + OV_PAD)
+#define PANEL_H PANEL_H_N(3)                           /* the most rows (the desktop's three) */
 
 #define OV_TEX_W 600             /* the texture holds any box; the box is cropped from it */
 #define OV_TEX_H PANEL_H         /* the panel is the taller of the two boxes */
@@ -279,10 +282,10 @@ static void draw_overlay(SDL_Renderer *r) {
  * under it), a Close button, and a line of keys. The selected row is highlighted. */
 static void draw_panel(SDL_Renderer *r) {
     if (!ensure_tex(r)) return;
-    fill_box(PANEL_W, PANEL_H);
+    int rows = hm_row_count();
+    fill_box(PANEL_W, PANEL_H_N(rows));
     text_at(F_ITEM, "Host settings", OV_PAD, OV_PAD, P_LINE);
     int sel = hp_selected();
-    int rows = hm_row_count();
     for (int i = 0; i < rows && i < 3; i++) {
         int top = P_ROW_TOP(i);
         char value[64], help[160];
@@ -297,19 +300,19 @@ static void draw_panel(SDL_Renderer *r) {
         text_at(F_ITEM, value, P_COL_VALUE, top, P_LINE);
         text_at(F_SMALL, help, OV_PAD, top + P_LINE, P_SUB);
     }
-    tint_rect(OV_PAD, P_CLOSE_TOP, P_CLOSE_W, P_CLOSE_H, sel == rows ? 0x66FFFFFFu : 0x40FFFFFFu);
-    text_centred(F_ITEM, "Close", OV_PAD, P_CLOSE_W, P_CLOSE_TOP, P_CLOSE_H);
-    text_at(F_SMALL, "Escape or F9 closes   Up/Down choose   Left/Right change", OV_PAD, P_HINT_TOP, P_HINT_H);
-    upload_and_copy(r, PANEL_W, PANEL_H, OV_X, OV_Y);
+    tint_rect(OV_PAD, P_CLOSE_TOP(rows), P_CLOSE_W, P_CLOSE_H, sel == rows ? 0x66FFFFFFu : 0x40FFFFFFu);
+    text_centred(F_ITEM, "Close", OV_PAD, P_CLOSE_W, P_CLOSE_TOP(rows), P_CLOSE_H);
+    text_at(F_SMALL, "Escape or F9 closes   Up/Down choose   Left/Right change", OV_PAD, P_HINT_TOP(rows), P_HINT_H);
+    upload_and_copy(r, PANEL_W, PANEL_H_N(rows), OV_X, OV_Y);
 }
 
 /* What a window pixel is over in the panel: a row (and its part), or the Close button (row == the
  * number of rows). Returns 0 outside the panel and its controls. */
 int hp_hit(int x, int y, int *row, int *part) {
     int bx = x - OV_X, by = y - OV_Y;
-    if (bx < 0 || by < 0 || bx >= PANEL_W || by >= PANEL_H) return 0;
     int rows = hm_row_count();
-    if (bx >= OV_PAD && bx < OV_PAD + P_CLOSE_W && by >= P_CLOSE_TOP && by < P_CLOSE_TOP + P_CLOSE_H) {
+    if (bx < 0 || by < 0 || bx >= PANEL_W || by >= PANEL_H_N(rows)) return 0;
+    if (bx >= OV_PAD && bx < OV_PAD + P_CLOSE_W && by >= P_CLOSE_TOP(rows) && by < P_CLOSE_TOP(rows) + P_CLOSE_H) {
         *row = rows;
         *part = HP_HIT_LABEL;
         return 1;
