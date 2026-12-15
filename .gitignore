@@ -2,6 +2,9 @@
 # build/windows, build/android). Debug and release share a folder.
 build/
 work/
+# zig build's defaults when run without --prefix and --cache-dir
+.zig-cache/
+zig-out/
 .venv/
 __pycache__/
 *.pyc

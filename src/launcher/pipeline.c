@@ -3,7 +3,7 @@
  *
  * The recompile job runs the steps in the README's order: extract the game files from the disc
  * image (in-process, disc.c), patch the exe, find the code addresses, lift it to C (Python, run
- * with uv), then build for the target: CMake and Ninja (Linux, Windows with MSVC, or WSL), or the
+ * with uv), then build for the target: zig (build.zig: Linux, Windows, or Linux under WSL), or the
  * Android APK (scripts/build_android.py). The launch job runs the built recompiler on the game
  * folder's thotd.exe. The game's process can be stopped while it runs.
  */
@@ -506,9 +506,9 @@ typedef struct {
     int gen_opt;          /* PCRECOMP_GEN_OPT: the generated code optimised (slow to build, fast to run) */
 } job_t;
 
-/* The CMake switch for the job's choice. It is passed on every configure, so a change takes effect:
- * CMake then rebuilds all of the generated code. */
-static const char *gen_opt_arg(const job_t *j) { return j->gen_opt ? "-DPCRECOMP_GEN_OPT=ON" : "-DPCRECOMP_GEN_OPT=OFF"; }
+/* zig's switches for the job's choice: always a release build; the box picks whether the generated
+ * code is optimised too (-Dgen-opt, build.zig). A change rebuilds all of the generated code. */
+static const char *zig_args(const job_t *j) { return j->gen_opt ? "-Drelease -Dgen-opt=true" : "-Drelease -Dgen-opt=false"; }
 
 /* Step 1: the game files from the disc image, into the game folder. */
 static int step_extract(const job_t *j) {
@@ -517,8 +517,8 @@ static int step_extract(const job_t *j) {
     snprintf(game_slash, sizeof game_slash, "%s/", j->game);
     snprintf(music_slash, sizeof music_slash, "%s/Music/", j->game);
 
-    set_status("Step 1/6: extracting the game files from the disc image");
-    logf_("== Step 1/6: extracting the game files");
+    set_status("Step 1/5: extracting the game files from the disc image");
+    logf_("== Step 1/5: extracting the game files");
     if (!j->cue[0]) {
         if (file_exists(exe)) {
             log_add("no .cue given: using the files already in the game folder");
@@ -564,46 +564,25 @@ static int wsl_script(const job_t *j, const char *body, char *out, size_t n) {
     return 1;
 }
 
-/* The build (steps 5 and 6) for the target, after the lift. */
+/* The build (step 5) for the target, after the lift: zig builds the game (build.zig) for the host it
+ * runs on, into the launcher's folder. The cache is in that folder too, so Windows and WSL, which
+ * build the same tree, never share one. WSL's cache is on the Linux side: zig's rename into its
+ * cache fails with AccessDenied on a Windows drive (/mnt/...). */
 static int build_steps(const job_t *j, const char *dir) {
     char cmd[4400];
-    switch (j->target) {
-    case TGT_WINDOWS: {
-        char vcvars[600];
-        if (!tools_msvc_vcvars(vcvars, sizeof vcvars)) {
-            log_add("MSVC (Visual Studio's C++ tools) was not found; the Windows build needs it");
-            set_failed("MSVC is not installed");
-            return 1;
-        }
-        /* the game is 32-bit: the x86 developer environment */
-        snprintf(cmd, sizeof cmd,
-                 CD_FMT "call \"%s\" x86 >nul && cmake -S . -B \"%s\" -G Ninja -DCMAKE_BUILD_TYPE=Release %s 2>&1",
-                 j->root, vcvars, dir, gen_opt_arg(j));
-        if (run_step("Step 5/6: configuring the build (MSVC)", cmd) != 0) { set_failed("configuring the build"); return 1; }
-        snprintf(cmd, sizeof cmd, CD_FMT "call \"%s\" x86 >nul && cmake --build \"%s\" --target thotd_recomp 2>&1",
-                 j->root, vcvars, dir);
-        if (run_step("Step 6/6: building the recompiler (MSVC)", cmd) != 0) { set_failed("building the recompiler"); return 1; }
-        return 0;
-    }
-    case TGT_WSL: {
+    if (j->target == TGT_WSL) {
         char script[1400], body[1200];
-        snprintf(body, sizeof body,
-                 "cmake -S . -B build/wsl -G Ninja -DCMAKE_BUILD_TYPE=Release %s && "
-                 "cmake --build build/wsl --target thotd_recomp", gen_opt_arg(j));
+        snprintf(body, sizeof body, "zig build recomp %s --prefix build/wsl --cache-dir \"$HOME/.cache/thotd-recomp/zig-cache\"",
+                 zig_args(j));
         if (!wsl_script(j, body, script, sizeof script)) { set_failed("writing the WSL build script"); return 1; }
         snprintf(cmd, sizeof cmd, "wsl -e bash -l \"%s\" 2>&1", script);
-        if (run_step("Steps 5-6/6: configuring and building in WSL", cmd) != 0) { set_failed("building in WSL"); return 1; }
+        if (run_step("Step 5/5: building the game in WSL (zig)", cmd) != 0) { set_failed("building in WSL"); return 1; }
         return 0;
     }
-    default: {   /* Linux, on a Linux host */
-        snprintf(cmd, sizeof cmd, CD_FMT "cmake -S . -B \"%s\" -G Ninja -DCMAKE_BUILD_TYPE=Release %s 2>&1",
-                 j->root, dir, gen_opt_arg(j));
-        if (run_step("Step 5/6: configuring the build", cmd) != 0) { set_failed("configuring the build"); return 1; }
-        snprintf(cmd, sizeof cmd, CD_FMT "cmake --build \"%s\" --target thotd_recomp 2>&1", j->root, dir);
-        if (run_step("Step 6/6: building the recompiler", cmd) != 0) { set_failed("building the recompiler"); return 1; }
-        return 0;
-    }
-    }
+    snprintf(cmd, sizeof cmd, CD_FMT "zig build recomp %s --prefix \"%s\" --cache-dir \"%s/zig-cache\" 2>&1",
+             j->root, zig_args(j), dir, dir);
+    if (run_step("Step 5/5: building the game (zig)", cmd) != 0) { set_failed("building the game"); return 1; }
+    return 0;
 }
 
 /* The Android APK: scripts/build_android.py packs the game folder into the APK. */
@@ -643,13 +622,13 @@ static int recompile_steps(const job_t *j) {
 
     snprintf(cmd, sizeof cmd, CD_FMT "uv run python -u scripts/lifter/patch_nocd.py \"%s\" \"%s/work/thotd_nocd.exe\" 2>&1",
              j->root, exe, j->root);
-    if (run_step("Step 2/6: patching the exe (no CD check)", cmd) != 0) { set_failed("patching the exe"); return 1; }
+    if (run_step("Step 2/5: patching the exe (no CD check)", cmd) != 0) { set_failed("patching the exe"); return 1; }
 
     snprintf(cmd, sizeof cmd, CD_FMT "uv run python -u scripts/lifter/scan_missing.py 2>&1", j->root);
-    if (run_step("Step 3/6: finding the code addresses", cmd) != 0) { set_failed("finding the code addresses"); return 1; }
+    if (run_step("Step 3/5: finding the code addresses", cmd) != 0) { set_failed("finding the code addresses"); return 1; }
 
     snprintf(cmd, sizeof cmd, CD_FMT "uv run python -u scripts/lifter/run_lift.py 2>&1", j->root);
-    if (run_step("Step 4/6: lifting the exe to C (this takes minutes)", cmd) != 0) { set_failed("lifting"); return 1; }
+    if (run_step("Step 4/5: lifting the exe to C (this takes minutes)", cmd) != 0) { set_failed("lifting"); return 1; }
 
     if (j->target == TGT_ANDROID) return android_build(j);
 

@@ -1,9 +1,8 @@
 /*
  * tools.h - the build tools the launcher needs on this machine, and whether each is found.
  *
- * Linux host:   uv, cmake, ninja, a C compiler (clang or gcc), the Android SDK, a JDK 17+.
- * Windows host: uv, cmake, ninja, MSVC (Visual Studio's C++ tools), WSL and its tools,
- *               the Android SDK, a JDK 17+.
+ * Linux host:   uv, zig, the Android SDK, a JDK 17+.
+ * Windows host: uv, zig, WSL and its tools, the Android SDK, a JDK 17+.
  * Each entry has the version the tool reports, or the instructions to install it.
  */
 #ifndef THOTD_LAUNCHER_TOOLS_H
@@ -35,9 +34,5 @@ int tools_poll(tool_info *out, int max, int *n);
 
 /* 1 when the named entry was found (names as tools_check writes them). */
 int tools_has(const tool_info *t, int n, const char *name);
-
-/* Windows: the vcvarsall.bat of the newest Visual Studio with the C++ x86 and x64 tools, or 0.
- * Linux: always 0. */
-int tools_msvc_vcvars(char *out, size_t n);
 
 #endif

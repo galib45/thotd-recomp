@@ -26,8 +26,8 @@ This repository contains **no game files**. You need your own copy of the game.
   or the installed game folder that contains `thotd.exe`. The launcher can read the
   disc image and copy the files it needs.
 - **Linux, 64-bit, or Windows** (run on one Windows 11 machine so far; see "Windows" below).
-- **The build tools and libraries** (git, CMake, Ninja, a C compiler, SDL2, and on
-  Windows Visual Studio's C++ tools) are listed in step 1 of "Get it and build it".
+- **The build tools and libraries** (git, [zig](https://ziglang.org/download/) 0.17.1, and on
+  Linux SDL2, SDL2_ttf, X11 and D-Bus) are listed in step 1 of "Get it and build it".
 - **[uv](https://docs.astral.sh/uv/)**, which runs the lifter that turns the game's code
   into C. You need it only for the first setup, not to play.
 - Optional: `zenity` or `kdialog`, if your desktop's file chooser portal is not
@@ -46,17 +46,18 @@ first, then the project, then the launcher, which does the rest.
 **Linux** (Debian or Ubuntu; other distributions have the same packages):
 
 ```sh
-sudo apt install git cmake ninja-build clang libsdl2-dev libsdl2-ttf-dev libx11-dev libdbus-1-dev
+sudo apt install git pkg-config libsdl2-dev libsdl2-ttf-dev libx11-dev libdbus-1-dev
 ```
+
+and [zig 0.17.1](https://ziglang.org/download/) (unpack it and put the `zig` program on your `PATH`).
 
 Install [uv](https://docs.astral.sh/uv/) too: `curl -LsSf https://astral.sh/uv/install.sh | sh`.
 It runs the lifter, which needs Python 3.12 or newer, and uv fetches that for you.
 
 **Windows 10 or 11:**
 
-- Visual Studio 2022 or the Build Tools for Visual Studio 2022, with the
-  "Desktop development with C++" workload and its x86 and x64 C++ tools. The game is
-  32-bit, so the x86 tools are the ones it needs. CMake and Ninja come with the workload.
+- zig 0.17.1: `scoop install zig`, or unpack it from https://ziglang.org/download/ and put
+  `zig.exe` on your `PATH`. It brings its own C compiler: no Visual Studio is needed.
 - uv: `winget install --id=astral-sh.uv -e`.
 - Git for Windows, to clone the project.
 
@@ -76,21 +77,24 @@ The launcher is the program you use to build and run the game. Build it once.
 On Linux:
 
 ```sh
-cmake -S . -B build/linux -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build build/linux
+zig build launcher -Drelease --prefix build/linux --cache-dir build/linux/zig-cache
 ./build/linux/thotd_launcher
 ```
 
-On Windows, in PowerShell in the project folder (the script finds Visual Studio itself):
+On Windows, in the project folder:
 
 ```bat
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build_windows.ps1
+zig build launcher -Drelease --prefix build\windows --cache-dir build\windows\zig-cache
 build\windows\thotd_launcher.exe
 ```
 
 On Windows you can also build the Linux version inside WSL: run the Linux commands
-above in a WSL shell, in the project's folder under `/mnt`. The launcher can do that
-too, with its **Build for** choice set to WSL.
+above in a WSL shell, in the project's folder under `/mnt`, with `--prefix build/wsl` and
+`--cache-dir ~/.cache/thotd-recomp/zig-cache` (zig's cache does not work on a Windows drive). The
+launcher can do that too, with its **Build for** choice set to WSL.
+
+CMake still works as before (`CMakeLists.txt`; on Windows with Visual Studio's x86 tools,
+`scripts\build_windows.ps1`), and the Android build uses it.
 
 ### 4. Use the launcher
 
@@ -100,7 +104,7 @@ too, with its **Build for** choice set to WSL.
   platform between starts (in `~/.config/thotd-recomp/launcher.conf`, or
   `%APPDATA%\thotd-recomp\launcher.conf` on Windows).
 - **Build for** chooses the platform. A Linux machine builds for Linux and Android.
-  A Windows machine builds for Windows (with Visual Studio's C++ tools), Android,
+  A Windows machine builds for Windows (with zig), Android,
   and Linux under WSL (when WSL is installed).
 - **Optimise the recompiled code** (on by default) compiles the generated C with
   the compiler's optimisations. The game then runs at full speed, but the build
@@ -122,7 +126,7 @@ The game looks for its `game/` folder beside the program first, then in the fold
 you start it from. You can also start it without the launcher:
 
 ```sh
-cmake --build build/linux --target thotd_recomp
+zig build recomp -Drelease --prefix build/linux --cache-dir build/linux/zig-cache
 ./build/linux/thotd_recomp
 ```
 
@@ -276,10 +280,9 @@ is unchanged.
 ## Windows (run on one machine)
 
 The Windows build runs the same lifted code on the real Windows API. Build it as in
-"Get it and build it": the launcher with `scripts\build_windows.ps1`, and the game
-through the launcher's Recompile. The build script also takes `-Target thotd_recomp`
-for the game alone, `-Config Debug`, and `-GenOpt OFF` (an unoptimised test build).
-The game is 32-bit, so the build uses the x86 tools.
+"Get it and build it": the launcher with `zig build launcher`, and the game through the
+launcher's Recompile (`zig build recomp`). The game is 32-bit; zig builds it for
+`x86-windows-gnu` with its own C compiler. `-Dgen-opt=false` is an unoptimised test build.
 
 The game has run on the maintainer's Windows 11 machine in its windowed mode
 (the default), at the speeds given under "Native re-rendering". The F9 panel,
@@ -289,6 +292,61 @@ only (`--fullscreen` has none of them). Native rendering is the one confirmed so
 far; [`AGENTS.md`](AGENTS.md) lists what each feature does there and what is
 still unchecked. The exclusive `--fullscreen` mode has not been checked. Under
 Wine the build still cannot run (see Troubleshooting).
+
+### The zig build (`build.zig`)
+
+`build.zig` builds the game and the launcher on Windows and on Linux, for the host it runs on, and
+the launcher's Recompile uses it. CMake stays for Android and as an alternative. The investigation
+is in [`docs/research/windows-zig-native32.md`](docs/research/windows-zig-native32.md).
+
+State with zig 0.17.1:
+
+- Windows (the maintainer's Windows 11 machine): a Debug build played the menus, a stage and the
+  hotkeys (the maintainer's run). Release (`-Drelease`) shows the attract mode at 55 to 60 game
+  frames/s with native 2x (20 s runs). Not yet played through.
+- Linux (WSL Arch on the same machine, Xvfb): release builds of both; the game runs the attract
+  mode with native 2x at 60 game frames/s (25 s run), and the launcher opens. Not played; not yet
+  run on a native Linux desktop.
+
+What the Windows build needs, all in `build.zig`, none in `third_party/`:
+
+1. **No UBSan for the game** (`.sanitize_c = .off`). zig turns it on in Debug builds, and the lifted
+   code reads guest memory through misaligned `double*` and `uint32_t*`, as x86 allows; UBSan stops
+   the game at the first one.
+2. **`native32.c` without the SLP vectoriser** (`-fno-slp-vectorize` on that file only). Optimised,
+   clang kept `native_bridge`'s saved TEB stack bounds in `xmm0` across the `__asm` block that calls
+   Windows. The call clobbers `xmm0`, but clang's MS-style asm only counts the registers the asm names
+   as clobbered. The TEB got garbage bounds and the game died in `CreateWindowExA` (exit code
+   `0x80000001`, a stack guard page Windows no longer recognised). Found with
+   `-mllvm -opt-bisect-limit`: the first bad step is `slp-vectorizer on native_bridge`.
+3. **A baseline CPU** (Pentium 4 with SSE2 on Windows, generic x86-64 on Linux), not zig's default
+   of the build machine's own CPU, so the exe runs on other PCs.
+4. `-fms-extensions -fasm-blocks -fwrapv`, `-D_MSC_VER=1944 -D_M_IX86=600`, a header shim for
+   mingw's named unions (`src/windows/zig/zig_msvc_compat.h`) and one for two intrinsics
+   (`src/windows/zig/intrin/intrin.h`).
+
+On Linux, zig's build system has no linker `--wrap`, which CMakeLists.txt uses for the overlay
+(`SDL_RenderPresent`), the virtual clock (`clock_gettime`, `time`) and the renderer writers. `build.zig`
+does the same with compile-time renames: callers are compiled with `X` renamed to `__wrap_X`, and the
+file that defines `__wrap_X` with `__real_X` renamed to `X`. (Windows already renames the writers'
+calls this way.)
+
+Still to do: a full play-through of each release build; the Windows checks listed in `AGENTS.md`;
+deciding whether zig replaces CMake for the desktop builds.
+
+Proposed changes for pcrecomp (for its maintainer; this project does not change `third_party/`):
+
+- **`native32.c`: no C values live in registers across the `__asm` calls.** In `native_bridge`, keep
+  the saved `StackBase`/`StackLimit` (and anything else read back after the call) in `volatile`
+  locals, or do the call in a separate `noinline` function. Same check for `gen_bridge`, `cb_run`
+  and `lin_run`. MSVC never keeps values in registers across `__asm`, so this changes nothing there,
+  and it makes clang and clang-cl safe without `-fno-slp-vectorize`.
+- **Guest memory reads that are defined C.** `MEM16`/`MEM32` and the lifter's `*(double*)ADDR(...)`
+  through `memcpy` or a 1-byte-aligned typedef, so a sanitizer or an optimiser does not assume
+  alignment. Not needed today: nothing fails with UBSan off. Worth doing only if an optimised build
+  ever faults on it.
+- **The `_MSC_VER` guard in `native32.c`**: accept clang with `-fms-extensions -fasm-blocks` on the gnu
+  target, so the `-D_MSC_VER` define and the union shim are no longer needed.
 
 ## Troubleshooting
 

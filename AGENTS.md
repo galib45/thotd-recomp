@@ -83,7 +83,21 @@ Two CMake targets: `thotd_launcher` (the default) and `thotd_recomp` (the game; 
 `work/thotd_nocd.exe` and `src/recomp/gen/`, which the launcher's Recompile makes, or the lifter
 scripts by hand). After a fresh clone: `git submodule update --init --recursive`.
 
-### Which host builds which target
+### zig (`build.zig`, the launcher's build)
+
+`build.zig` builds `recomp` (the game) and `launcher` for the host it runs on: Windows gives the
+32-bit `x86-windows-gnu` game (native32), Linux the native game (win32hle, SDL2 by pkg-config).
+`-Drelease` is ReleaseFast (without it: Debug); `-Dgen-opt=false` compiles `src/recomp/gen/` at -O0;
+`-Dtrace=true` is `RECOMP_TRACE`. Always pass `--prefix build/<platform>` and `--cache-dir`:
+`build/<platform>/zig-cache` on Windows and Linux, `~/.cache/thotd-recomp/zig-cache` under WSL
+(zig's cache renames fail with AccessDenied on `/mnt/...`). The launcher's Recompile runs
+`zig build recomp -Drelease -Dgen-opt=<box> --prefix <its folder> --cache-dir ...` for Windows, Linux
+and WSL; Android still goes through `build_android.py` and CMake. What `build.zig` must keep (no
+UBSan, `-fno-slp-vectorize` on native32.c, a baseline CPU, the renames that replace the linker's
+`--wrap` on Linux) is explained in the README ("The zig build") and
+`docs/research/windows-zig-native32.md`. The CMake rows below still work.
+
+### Which host builds which target (CMake)
 
 | Host | Target | Folder | How |
 |---|---|---|---|
@@ -94,9 +108,9 @@ scripts by hand). After a fresh clone: `git submodule update --init --recursive`
 | Windows | Android | `build/android` | `python scripts\build_android.py --sdk <sdk> --java <jdk>` |
 | WSL | Linux | `build/wsl` | as Linux, in `build/wsl` (never share `build/linux` with a native Linux) |
 
-The launcher does the same per target (`src/launcher/pipeline.c`, `build_steps` and
+The launcher builds with zig instead (above; `src/launcher/pipeline.c`, `build_steps` and
 `android_build`): it lists only the targets its host can build (`available_targets` in
-`main.c`), and for Windows it calls `vcvarsall.bat x86` itself.
+`main.c`; Windows needs zig found).
 
 Notes per target:
 - **Windows** is 32-bit only: the x86 environment (`-arch=x86`), never x64. CMake stops with a

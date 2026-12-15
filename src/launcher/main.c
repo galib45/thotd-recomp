@@ -27,7 +27,7 @@
 #include "portal.h"
 #endif
 
-/* The project root, set by CMake (CMakeLists.txt). */
+/* The project root, set by the build (build.zig, or CMakeLists.txt). */
 #ifndef THOTD_ROOT
 #define THOTD_ROOT "."
 #endif
@@ -120,11 +120,11 @@ static void brand_colors(cui_ctx *ui) {
 }
 
 /* The platforms this machine can build for: a Linux host builds for Linux and Android; a Windows
- * host for Windows (with MSVC), Android, and Linux under WSL (with WSL). */
+ * host for Windows (with zig), Android, and Linux under WSL (with WSL). */
 static int available_targets(const tool_info *t, int n, target_t *out) {
     int k = 0;
 #if defined(_WIN32)
-    if (tools_has(t, n, "MSVC")) out[k++] = TGT_WINDOWS;
+    if (tools_has(t, n, "zig")) out[k++] = TGT_WINDOWS;
     out[k++] = TGT_ANDROID;
     if (tools_has(t, n, "WSL")) out[k++] = TGT_WSL;
 #else

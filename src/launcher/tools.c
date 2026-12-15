@@ -132,29 +132,6 @@ static void add_cmd(tool_info *t, int *n, int max, const char *name, const char 
 }
 
 #if defined(_WIN32)
-static int msvc_find(char *path, size_t pn, char *version, size_t vn) {
-    const char *pf = getenv("ProgramFiles(x86)");
-    if (!pf || !*pf) return 0;
-    char vswhere[600], cmd[900], inst[600];
-    snprintf(vswhere, sizeof vswhere, "%s\\Microsoft Visual Studio\\Installer\\vswhere.exe", pf);
-    if (!file_exists(vswhere)) return 0;
-    snprintf(cmd, sizeof cmd,
-             "\"%s\" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 "
-             "-property installationPath 2>nul",
-             vswhere);
-    if (!first_line(cmd, inst, sizeof inst)) return 0;
-    snprintf(path, pn, "%s\\VC\\Auxiliary\\Build\\vcvarsall.bat", inst);
-    if (!file_exists(path)) return 0;
-    snprintf(cmd, sizeof cmd,
-             "\"%s\" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 "
-             "-property displayName 2>nul",
-             vswhere);
-    char name[300];
-    if (first_line(cmd, name, sizeof name)) snprintf(version, vn, "%s", name);
-    else snprintf(version, vn, "Visual Studio C++ tools");
-    return 1;
-}
-
 /* WSL: a distribution is installed (wsl answers with its kernel version), and which of the build
  * tools are inside it. */
 static int wsl_kernel(char *out, size_t n) {
@@ -192,20 +169,14 @@ int tools_check(tool_info *t, int max, const char *android_sdk, const char *java
     add_cmd(t, &n, max, "uv", "uv",
             "Linux: curl -LsSf https://astral.sh/uv/install.sh | sh\n"
             "Windows: winget install --id=astral-sh.uv -e");
-    add_cmd(t, &n, max, "cmake", "cmake",
-            "Linux: sudo apt install cmake (3.20 or newer)\n"
-            "Windows: winget install --id=Kitware.CMake -e");
-    add_cmd(t, &n, max, "ninja", "ninja",
-            "Linux: sudo apt install ninja-build\n"
-            "Windows: winget install --id=Ninja-build.Ninja -e");
+    /* zig builds the game (build.zig): it brings its own C compiler, so neither CMake, Ninja nor
+     * Visual Studio is needed. */
+    char zig[TOOL_VERSION_MAX];
+    add(t, &n, max, "zig", first_line("zig version 2>&1", zig, sizeof zig), zig,
+        "Install zig 0.17.1: https://ziglang.org/download/\n"
+        "Windows: scoop install zig    Linux: your distribution's zig package, or the download");
 
 #if defined(_WIN32)
-    char vcvars[600], msvc_ver[300];
-    int msvc = msvc_find(vcvars, sizeof vcvars, msvc_ver, sizeof msvc_ver);
-    add(t, &n, max, "MSVC", msvc, msvc_ver,
-        "Install Visual Studio 2022 (or the Build Tools) with the 'Desktop development with C++' workload,\n"
-        "including the x86 and x64 C++ tools: https://visualstudio.microsoft.com/downloads/");
-
     char wsl[TOOL_VERSION_MAX];
     int has_wsl = wsl_kernel(wsl, sizeof wsl);
     char wsl_text[TOOL_VERSION_MAX];
@@ -216,18 +187,13 @@ int tools_check(tool_info *t, int max, const char *android_sdk, const char *java
         /* prints the names of the missing tools (nothing when all are there) */
         char ver[TOOL_VERSION_MAX], missing[TOOL_VERSION_MAX] = "";
         int any_missing = first_line(
-            "wsl -e sh -c \"for t in uv cmake ninja clang; do command -v $t >/dev/null 2>&1 || printf '%s ' $t; done\" 2>nul",
+            "wsl -e sh -lc \"for t in uv zig pkg-config; do command -v $t >/dev/null 2>&1 || printf '%s ' $t; done\" 2>nul",
             missing, sizeof missing);
-        if (!any_missing) snprintf(ver, sizeof ver, "uv, cmake, ninja, clang");
+        if (!any_missing) snprintf(ver, sizeof ver, "uv, zig, pkg-config");
         else snprintf(ver, sizeof ver, "missing inside WSL: %s", missing);
         add(t, &n, max, "WSL build tools", !any_missing, ver,
-            "Inside WSL (Ubuntu): sudo apt install clang cmake ninja-build, then install uv as on Linux.");
+            "Inside WSL: zig 0.17.1, pkg-config and the SDL2, SDL2_ttf, X11 and dbus-1 development packages, then uv as on Linux.");
     }
-#else
-    char cc[TOOL_VERSION_MAX];
-    if (!first_line("clang --version 2>&1", cc, sizeof cc) && !first_line("gcc --version 2>&1", cc, sizeof cc))
-        cc[0] = '\0';
-    add(t, &n, max, "C compiler", cc[0] != '\0', cc, "sudo apt install clang   (or gcc)");
 #endif
 
     /* Android: the SDK's NDK, CMake and platform, and a JDK 17+ for Gradle. */
@@ -255,16 +221,6 @@ int tools_check(tool_info *t, int max, const char *android_sdk, const char *java
 int tools_has(const tool_info *t, int n, const char *name) {
     for (int i = 0; i < n; i++)
         if (!strcmp(t[i].name, name)) return t[i].found;
-    return 0;
-}
-
-int tools_msvc_vcvars(char *out, size_t n) {
-#if defined(_WIN32)
-    char version[300];
-    if (msvc_find(out, n, version, sizeof version)) return 1;
-#endif
-    (void)out;
-    (void)n;
     return 0;
 }
 
