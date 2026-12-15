@@ -5,7 +5,7 @@
 (`-Drelease`): the attract mode at 58 to 60 game frames/s with native 2x (20 s runs), after the fix in
 "The release crash" below. The earlier exit code 3 was zig's C sanitizer (UBSan), not the FPU.
 `build.zig` (in the repository root, branch `zig-build`) now builds Windows and Linux, and the
-launcher's Recompile uses it; the README's "The zig build" has the state and the proposed pcrecomp
+launcher's Recompile uses it; `docs/building.md` has the state, `docs/roadmap.md` the proposed pcrecomp
 changes. The research below was done in a scratch tree, `D:\galib\projects\thotd-zig`.
 
 ---
@@ -52,7 +52,7 @@ logger saw only that one exception.
   left with garbage stack bounds, so Windows no longer extends the thread's stack at its guard page.
 - MSVC never keeps a value in a register across `__asm`, so its build is not affected.
 - Fix in the zig build: `-fno-slp-vectorize` on `native32.c` only. The proper fix belongs in
-  pcrecomp (no C values live across the asm call); see the README's proposal.
+  pcrecomp (no C values live across the asm call); see `docs/roadmap.md`.
 
 ### What the earlier notes got wrong
 

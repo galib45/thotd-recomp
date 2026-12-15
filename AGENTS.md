@@ -29,7 +29,9 @@ Parts:
   on the phone. The controls are Compose (`Ui.kt`).
 - **Submodules**: `third_party/pcrecomp` (sp00nznet, the lifter and Win32 runtime) and
   `third_party/CUI` (yappologistic, the launcher's UI library).
-- **Docs**: `README.md` (for players). `docs/research/` holds the investigation notes:
+- **Docs**: `README.md` (for players). `docs/building.md` (the zig build, for developers) and
+  `docs/roadmap.md` (the plans: no Python, the pcrecomp proposals, game features).
+  `docs/research/` holds the investigation notes:
   - `performance.md`: the frame-time profiles and the measurements the speed claims rest on.
   - `native-2x-review.md`: the design of the native N x renderer (its writers, the worker, what is
     not bit-exact). Referenced by the code.
@@ -94,7 +96,7 @@ scripts by hand). After a fresh clone: `git submodule update --init --recursive`
 `zig build recomp -Drelease -Dgen-opt=<box> --prefix <its folder> --cache-dir ...` for Windows, Linux
 and WSL; Android still goes through `build_android.py` and CMake. What `build.zig` must keep (no
 UBSan, `-fno-slp-vectorize` on native32.c, a baseline CPU, the renames that replace the linker's
-`--wrap` on Linux) is explained in the README ("The zig build") and
+`--wrap` on Linux) is explained in `docs/building.md` and
 `docs/research/windows-zig-native32.md`. The CMake rows below still work.
 
 ### Which host builds which target (CMake)
